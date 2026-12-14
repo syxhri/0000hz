@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Masuk Admin — 00.00 Hz{% endblock %}
+
+{% block content %}
+<section class="auth-wrap">
+    <div class="studio-panel auth-card">
+        <p class="panel-head mono-text">RUANG KENDALI SIARAN</p>
+        <h1 class="auth-title">Masuk Admin</h1>
+        <p class="auth-desc">
+            Masukkan kata sandi admin untuk memoderasi, menyembunyikan, atau menghapus pesan yang masuk.
+        </p>
+
+        <form method="post" action="{{ url_for('admin.login') }}" class="auth-form" id="admin-login-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="field-group">
+                <label for="admin-password">Kata Sandi Admin</label>
+                <input type="password"
+                       id="admin-password"
+                       name="password"
+                       autocomplete="current-password"
+                       placeholder="Masukkan kata sandi..."
+                       required>
+            </div>
+
+            <button type="submit" class="btn-primary btn-full">Masuk ke Panel Admin</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

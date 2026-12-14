@@ -1,0 +1,142 @@
+<article class="cassette-card {% if msg.is_locked %}is-locked{% endif %} cat-{{ msg.category | replace(' ', '-') }}"
+         data-message-id="{{ msg.id }}"
+         {% if msg.is_locked %}data-unlock-iso="{{ msg.unlock_at_iso }}"{% endif %}>
+
+    <!-- Dekorasi sudut sekrup kaset -->
+    <span class="screw screw-tl" aria-hidden="true"></span>
+    <span class="screw screw-tr" aria-hidden="true"></span>
+    <span class="screw screw-bl" aria-hidden="true"></span>
+    <span class="screw screw-br" aria-hidden="true"></span>
+
+    <!-- Baris atas kaset: kode pita & stempel kategori -->
+    <div class="cassette-top-bar">
+        <span class="tape-code mono-text">SIDE A · {{ msg.channel_code }}</span>
+        <span class="category-stamp">{{ msg.category_label }}</span>
+    </div>
+
+    <!-- Label kertas kaset: nama penerima -->
+    <div class="cassette-label">
+        <div class="label-meta">
+            <span class="label-prefix">UNTUK</span>
+            <h2 class="recipient-name">{{ msg.recipient_name }}</h2>
+        </div>
+        {% if msg.is_capsule %}
+            <span class="capsule-tag mono-text" title="Kapsul Waktu">
+                {% if msg.is_locked %}TERKUNCI{% else %}KAPSUL TERBUKA{% endif %}
+            </span>
+        {% endif %}
+    </div>
+
+    <!-- Jendela pita kaset dengan dua gulungan (reel) -->
+    <div class="tape-window" aria-hidden="true">
+        <div class="cassette-reel reel-left"><span class="reel-hub"></span></div>
+        <div class="tape-bridge">
+            <span class="tape-ribbon"></span>
+            <span class="tape-counter mono-text">
+                {% if msg.is_locked %}SEALED{% else %}00:{{ "%02d" | format(msg.id % 60) }}{% endif %}
+            </span>
+        </div>
+        <div class="cassette-reel reel-right"><span class="reel-hub"></span></div>
+    </div>
+
+    {% if msg.is_locked %}
+        <!-- Isi & lagu TIDAK dikirim ke browser selama kapsul masih terkunci -->
+        <div class="capsule-locked-body">
+            <div class="lock-emblem" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                </svg>
+            </div>
+            <p class="locked-heading">Kapsul Waktu Terkunci</p>
+            <p class="locked-sub">Pesan dan lagunya baru akan mengudara pada:</p>
+            <p class="locked-date mono-text">{{ msg.unlock_at_display }}</p>
+
+            <div class="countdown-grid mono-text" data-countdown="{{ msg.unlock_at_iso }}" aria-live="off">
+                <div class="cd-unit"><span class="cd-val" data-cd="days">--</span><span class="cd-lbl">Hari</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="hours">--</span><span class="cd-lbl">Jam</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="minutes">--</span><span class="cd-lbl">Menit</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="seconds">--</span><span class="cd-lbl">Detik</span></div>
+            </div>
+        </div>
+    {% else %}
+        <!-- Isi pesan (otomatis di-escape oleh Jinja2) -->
+        <div class="cassette-message">
+            <p class="message-text">{{ msg.content }}</p>
+        </div>
+
+        <!-- Dek lagu pengiring -->
+        <div class="song-deck">
+            <div class="song-main">
+                {% if msg.song_artwork %}
+                    <img src="{{ msg.song_artwork }}"
+                         alt="Sampul {{ msg.song_title }}"
+                         class="song-cover"
+                         loading="lazy"
+                         width="56"
+                         height="56">
+                {% else %}
+                    <div class="song-cover song-cover-fallback" aria-hidden="true">
+                        <span class="vinyl-dot"></span>
+                    </div>
+                {% endif %}
+
+                <div class="song-info">
+                    <p class="song-title">{{ msg.song_title }}</p>
+                    <p class="song-artist">{{ msg.song_artist }}</p>
+                </div>
+
+                {% if msg.song_preview_url %}
+                    <button type="button"
+                            class="preview-btn"
+                            data-preview-url="{{ msg.song_preview_url }}"
+                            aria-label="Putar preview 30 detik {{ msg.song_title }}"
+                            title="Putar preview 30 detik">
+                        <span class="preview-icon" aria-hidden="true">▶</span>
+                        <span class="preview-label">30 dtk</span>
+                    </button>
+                {% endif %}
+            </div>
+
+            {% if msg.song_preview_url %}
+                <div class="preview-progress-track" aria-hidden="true">
+                    <div class="preview-progress-bar"></div>
+                </div>
+            {% endif %}
+
+            <div class="music-links">
+                {% if msg.apple_music_url %}
+                    <a href="{{ msg.apple_music_url }}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="platform-btn">
+                        Buka di Apple Music
+                    </a>
+                {% endif %}
+                {% if msg.spotify_url %}
+                    <a href="{{ msg.spotify_url }}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="platform-btn">
+                        Buka di Spotify
+                    </a>
+                {% endif %}
+                {% if msg.yt_music_url %}
+                    <a href="{{ msg.yt_music_url }}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="platform-btn">
+                        Buka di YT Music
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="cassette-foot mono-text">
+        <span>Terekam {{ msg.created_at_display }}</span>
+    </div>
+</article>

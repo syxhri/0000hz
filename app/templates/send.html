@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}Kirim Pesan — 00.00 Hz{% endblock %}
+
+{% block content %}
+<section class="page-intro">
+    <p class="hero-kicker mono-text">REKAM PITA BARU · TANPA LOGIN</p>
+    <h1 class="page-title">Kirim Pesan Anonim</h1>
+    <p class="page-subtitle">
+        Tuliskan pesan untuk seseorang dan pilih satu lagu pengiring. Identitas pengirim tidak pernah diminta.
+    </p>
+</section>
+
+<form method="post" action="{{ url_for('main.send_message') }}" class="studio-form" id="send-message-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <!-- Bagian 1: Penerima, Kategori, Isi -->
+    <div class="studio-panel">
+        <div class="panel-head mono-text">01 · ISI PESAN</div>
+
+        <div class="field-group">
+            <label for="recipient_name">Nama Penerima <span class="req">*</span></label>
+            <input type="text"
+                   id="recipient_name"
+                   name="recipient_name"
+                   value="{{ form_data.get('recipient_name', '') }}"
+                   placeholder="Contoh: Nadia, Ayah, Teman Sekelas..."
+                   maxlength="80"
+                   required>
+        </div>
+
+        <div class="field-group">
+            <span class="field-label">Kategori <span class="req">*</span></span>
+            <div class="category-radio-grid">
+                {% for key, meta in categories.items() %}
+                    <label class="cat-option">
+                        <input type="radio"
+                               name="category"
+                               value="{{ key }}"
+                               {% if form_data.get('category', 'rindu') == key %}checked{% endif %}
+                               required>
+                        <span class="cat-option-box">
+                            <span class="cat-code mono-text">{{ meta.code }}</span>
+                            <span class="cat-name">{{ meta.label }}</span>
+                        </span>
+                    </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="field-group">
+            <div class="label-row">
+                <label for="content">Isi Pesan <span class="req">*</span></label>
+                <span class="char-counter mono-text" id="char-counter">0 / 500</span>
+            </div>
+            <textarea id="content"
+                      name="content"
+                      rows="5"
+                      maxlength="500"
+                      placeholder="Tuliskan hal yang tak sempat kamu ucapkan..."
+                      required>{{ form_data.get('content', '') }}</textarea>
+        </div>
+    </div>
+
+    <!-- Bagian 2: Pencarian Lagu (iTunes Search API lewat backend) -->
+    <div class="studio-panel">
+        <div class="panel-head mono-text">02 · LAGU PENGIRING</div>
+
+        <div class="field-group">
+            <label for="song-search-input">Cari Lagu <span class="req">*</span></label>
+            <div class="search-input-wrap">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search"
+                       id="song-search-input"
+                       placeholder="Ketik judul lagu atau nama artis (mis. Bertaut Nadin)..."
+                       autocomplete="off">
+            </div>
+            <p class="field-hint">Pencarian otomatis melalui katalog iTunes Indonesia. Kamu bisa mendengar preview 30 detik sebelum memilih.</p>
+        </div>
+
+        <!-- Hidden inputs lagu terpilih -->
+        <input type="hidden" name="song_track_id" id="song_track_id" value="{{ form_data.get('song_track_id', '') }}">
+        <input type="hidden" name="song_title" id="song_title" value="{{ form_data.get('song_title', '') }}">
+        <input type="hidden" name="song_artist" id="song_artist" value="{{ form_data.get('song_artist', '') }}">
+        <input type="hidden" name="song_artwork" id="song_artwork" value="{{ form_data.get('song_artwork', '') }}">
+        <input type="hidden" name="song_preview_url" id="song_preview_url" value="{{ form_data.get('song_preview_url', '') }}">
+        <input type="hidden" name="song_apple_url" id="song_apple_url" value="{{ form_data.get('song_apple_url', '') }}">
+
+        <!-- Pratinjau lagu terpilih -->
+        <div id="selected-song-box"
+             class="selected-song-box {% if not form_data.get('song_title') %}is-hidden{% endif %}">
+            <div class="selected-song-top">
+                <span class="mono-text selected-badge">LAGU TERPILIH</span>
+                <button type="button" class="btn-text-danger" id="clear-song-btn">Ganti Lagu</button>
+            </div>
+            <div class="selected-song-body">
+                <img id="selected-song-artwork"
+                     src="{{ form_data.get('song_artwork', '') }}"
+                     alt="Sampul lagu terpilih"
+                     class="song-cover {% if not form_data.get('song_artwork') %}is-hidden{% endif %}">
+                <div class="song-info">
+                    <p class="song-title" id="selected-song-title">{{ form_data.get('song_title', '') }}</p>
+                    <p class="song-artist" id="selected-song-artist">{{ form_data.get('song_artist', '') }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status & daftar hasil pencarian -->
+        <div id="song-search-status" class="search-status mono-text" aria-live="polite"></div>
+        <div id="song-results-list" class="song-results-list" role="listbox" aria-label="Hasil pencarian lagu"></div>
+    </div>
+
+    <!-- Bagian 3: Kapsul Waktu (Opsional, WITA) -->
+    <div class="studio-panel">
+        <div class="panel-head mono-text">03 · KAPSUL WAKTU (OPSIONAL)</div>
+
+        <label class="capsule-toggle">
+            <input type="checkbox"
+                   id="enable_capsule"
+                   name="enable_capsule"
+                   {% if form_data.get('enable_capsule') %}checked{% endif %}>
+            <span class="toggle-switch" aria-hidden="true"></span>
+            <span class="toggle-copy">
+                <strong>Kunci pesan sebagai kapsul waktu</strong>
+                <span>Isi pesan dan lagunya disembunyikan sampai tanggal dan jam (WITA) yang kamu tentukan.</span>
+            </span>
+        </label>
+
+        <div id="capsule-time-fields"
+             class="capsule-time-fields {% if not form_data.get('enable_capsule') %}is-hidden{% endif %}">
+            <div class="field-group">
+                <label for="unlock_at">Waktu Buka (Zona WITA / UTC+8)</label>
+                <input type="datetime-local"
+                       id="unlock_at"
+                       name="unlock_at"
+                       min="{{ min_wita }}"
+                       value="{{ form_data.get('unlock_at', '') }}">
+                <p class="field-hint">
+                    Waktu server WITA saat ini: <strong class="mono-text">{{ current_wita_time }}</strong>.
+                    Sebelum waktunya tiba, browser hanya menerima hitung mundur tanpa isi maupun lagu.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <a href="{{ url_for('main.index') }}" class="btn-secondary">Batal</a>
+        <button type="submit" class="btn-primary" id="submit-message-btn">
+            Pancarkan Pesan
+        </button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/send.js') }}" defer></script>
+{% endblock %}

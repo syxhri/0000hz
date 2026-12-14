@@ -1,0 +1,42 @@
+# Jalankan aplikasi 00.00 Hz langsung dari Docker Hub tanpa perlu source code:
+#   1. Siapkan file .env (isi DOCKERHUB_USERNAME dan rahasia lainnya)
+#   2. Jalankan: docker compose -f docker-compose.hub.yml up -d
+#   3. Buka: http://localhost:8080
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: 0000hz-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD belum diatur di .env}
+      MARIADB_DATABASE: ${DB_NAME:-zero_hz}
+      MARIADB_USER: ${DB_USER:-zero_hz_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD belum diatur di .env}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u$$MARIADB_USER -p$$MARIADB_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+
+  web:
+    image: ${DOCKERHUB_USERNAME:-username-dockerhub}/0000hz:${IMAGE_TAG:-latest}
+    container_name: 0000hz-web
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  mariadb_data:
+    driver: local
