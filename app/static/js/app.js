@@ -36,7 +36,7 @@
             const icon = activeBtn.querySelector(".preview-icon");
             const label = activeBtn.querySelector(".preview-label");
             if (icon) icon.textContent = "▶";
-            if (label) label.textContent = "30s";
+            if (label) label.textContent = "30 dtk";
         }
         if (activeCard) {
             activeCard.classList.remove("is-playing");
@@ -74,7 +74,7 @@
         const icon = activeBtn.querySelector(".preview-icon");
         const label = activeBtn.querySelector(".preview-label");
         if (icon) icon.textContent = "■";
-        if (label) label.textContent = "Stop";
+        if (label) label.textContent = "Berhenti";
         if (activeCard) activeCard.classList.add("is-playing");
         syncWaveState(true);
 
