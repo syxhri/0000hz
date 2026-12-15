@@ -1,0 +1,2 @@
+# Pastikan script shell selalu menggunakan LF agar tidak error di container Linux
+*.sh text eol=lf
