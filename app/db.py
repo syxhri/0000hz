@@ -57,7 +57,7 @@ def _create_tables(cursor) -> None:
             seed_key VARCHAR(64) NULL UNIQUE,
             recipient_name VARCHAR(100) NOT NULL,
             content TEXT NOT NULL,
-            category ENUM('rindu', 'maaf', 'terima kasih', 'semangat') NOT NULL,
+            category VARCHAR(40) NOT NULL,
             song_track_id VARCHAR(64) NOT NULL DEFAULT '',
             song_title VARCHAR(255) NOT NULL,
             song_artist VARCHAR(255) NOT NULL,
@@ -73,6 +73,19 @@ def _create_tables(cursor) -> None:
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """
     )
+
+    # Migrasi otomatis bagi volume database lama yang masih memakai ENUM pada kolom category
+    cursor.execute(
+        """
+        SELECT DATA_TYPE
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages' AND COLUMN_NAME = 'category'
+        """,
+        (Config.DB_NAME,),
+    )
+    col_info = cursor.fetchone()
+    if col_info and (col_info.get("DATA_TYPE") or "").lower() == "enum":
+        cursor.execute("ALTER TABLE messages MODIFY COLUMN category VARCHAR(40) NOT NULL")
 
 
 def _seed_initial_data(cursor) -> None:
@@ -263,8 +276,8 @@ def list_public_messages(search: str = "", category: str = "") -> list[dict]:
         clauses.append("recipient_name LIKE %s")
         params.append(f"%{cleaned_search}%")
 
-    cleaned_category = (category or "").strip().lower()
-    if cleaned_category in Config.VALID_CATEGORIES:
+    cleaned_category = (category or "").strip().lower()[:Config.MAX_CATEGORY_LENGTH]
+    if cleaned_category:
         clauses.append("category = %s")
         params.append(cleaned_category)
 
@@ -289,6 +302,31 @@ def list_public_messages(search: str = "", category: str = "") -> list[dict]:
         conn.close()
 
     return [serialize_message_for_public(row) for row in rows]
+
+
+def list_public_categories() -> dict[str, dict[str, str]]:
+    """Mengembalikan kategori bawaan ditambah kategori custom yang dipakai pesan publik."""
+    categories = dict(CATEGORY_META)
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT DISTINCT category
+                FROM messages
+                WHERE is_hidden = 0
+                ORDER BY category ASC
+                """
+            )
+            rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        key = (row.get("category") or "").strip().lower()
+        if key and key not in categories:
+            categories[key] = {"label": key.title(), "code": "CUSTOM"}
+    return categories
 
 
 def get_public_message_by_id(message_id: int) -> dict | None:

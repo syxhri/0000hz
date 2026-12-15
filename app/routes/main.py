@@ -17,6 +17,7 @@ from app.db import (
     CATEGORY_META,
     create_message,
     get_public_message_by_id,
+    list_public_categories,
     list_public_messages,
 )
 from app.itunes import search_songs
@@ -29,17 +30,16 @@ main_bp = Blueprint("main", __name__)
 def index():
     """Beranda berisi pesan terbaru, pencarian penerima, dan filter kategori."""
     search = (request.args.get("q") or "").strip()[:80]
-    category = (request.args.get("kategori") or "").strip().lower()
-    if category not in Config.VALID_CATEGORIES:
-        category = ""
+    category = " ".join((request.args.get("kategori") or "").split()).lower()[:Config.MAX_CATEGORY_LENGTH]
 
+    categories = list_public_categories()
     messages = list_public_messages(search=search, category=category)
     return render_template(
         "index.html",
         messages=messages,
         search=search,
         active_category=category,
-        categories=CATEGORY_META,
+        categories=categories,
     )
 
 
@@ -58,7 +58,13 @@ def send_message():
 
     recipient_name = (request.form.get("recipient_name") or "").strip()
     content = (request.form.get("content") or "").strip()
-    category = (request.form.get("category") or "").strip().lower()
+    selected_category = (request.form.get("category") or "").strip().lower()
+    custom_category = " ".join((request.form.get("custom_category") or "").split())
+
+    if selected_category == "__custom__":
+        final_category = custom_category.lower()
+    else:
+        final_category = selected_category
 
     song_track_id = (request.form.get("song_track_id") or "").strip()[:64]
     song_title = (request.form.get("song_title") or "").strip()[:255]
@@ -73,7 +79,8 @@ def send_message():
     form_data = {
         "recipient_name": recipient_name,
         "content": content,
-        "category": category,
+        "category": selected_category,
+        "custom_category": custom_category,
         "song_track_id": song_track_id,
         "song_title": song_title,
         "song_artist": song_artist,
@@ -95,8 +102,10 @@ def send_message():
     elif len(content) > Config.MAX_MESSAGE_LENGTH:
         errors.append(f"Isi pesan maksimal {Config.MAX_MESSAGE_LENGTH} karakter.")
 
-    if category not in Config.VALID_CATEGORIES:
-        errors.append("Pilih kategori pesan yang valid.")
+    if not final_category or len(final_category) < 2:
+        errors.append("Pilih kategori atau tulis kategori custom minimal 2 karakter.")
+    elif len(final_category) > Config.MAX_CATEGORY_LENGTH:
+        errors.append(f"Nama kategori maksimal {Config.MAX_CATEGORY_LENGTH} karakter.")
 
     if not song_title or not song_artist:
         errors.append("Pilih satu lagu pengiring terlebih dahulu melalui kolom pencarian.")
@@ -129,7 +138,7 @@ def send_message():
     create_message(
         recipient_name=recipient_name,
         content=content,
-        category=category,
+        category=final_category,
         song_track_id=song_track_id,
         song_title=song_title,
         song_artist=song_artist,

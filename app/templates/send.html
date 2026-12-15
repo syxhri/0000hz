@@ -45,6 +45,30 @@
                         </span>
                     </label>
                 {% endfor %}
+                <label class="cat-option">
+                    <input type="radio"
+                           name="category"
+                           value="__custom__"
+                           id="category-custom-radio"
+                           {% if form_data.get('category') == '__custom__' %}checked{% endif %}
+                           required>
+                    <span class="cat-option-box">
+                        <span class="cat-code mono-text">CH-++</span>
+                        <span class="cat-name">Custom</span>
+                    </span>
+                </label>
+            </div>
+
+            <div id="custom-category-wrap"
+                 class="custom-category-wrap {% if form_data.get('category') != '__custom__' %}is-hidden{% endif %}">
+                <label for="custom_category" class="sr-only">Tulis kategori custom</label>
+                <input type="text"
+                       id="custom_category"
+                       name="custom_category"
+                       value="{{ form_data.get('custom_category', '') }}"
+                       placeholder="Tulis kategori sendiri (mis. Penyesalan, Nostalgia, Harapan)..."
+                       maxlength="30">
+                <p class="field-hint">Maksimal 30 karakter. Kategori custom akan otomatis muncul di filter beranda.</p>
             </div>
         </div>
 

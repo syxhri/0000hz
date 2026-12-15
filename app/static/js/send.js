@@ -242,6 +242,33 @@
     }
 
     // =========================================================================
+    // 3b. Toggle Kategori Custom
+    // =========================================================================
+    const categoryRadios = document.querySelectorAll('input[name="category"]');
+    const customCategoryWrap = document.getElementById("custom-category-wrap");
+    const customCategoryInput = document.getElementById("custom_category");
+
+    function syncCustomCategory(shouldFocus) {
+        if (!customCategoryWrap || !customCategoryInput) return;
+        const checked = document.querySelector('input[name="category"]:checked');
+        const isCustom = checked && checked.value === "__custom__";
+        customCategoryWrap.classList.toggle("is-hidden", !isCustom);
+        customCategoryInput.required = Boolean(isCustom);
+        if (isCustom && shouldFocus) {
+            customCategoryInput.focus();
+        }
+    }
+
+    if (categoryRadios.length > 0) {
+        syncCustomCategory(false);
+        categoryRadios.forEach(function (radio) {
+            radio.addEventListener("change", function () {
+                syncCustomCategory(true);
+            });
+        });
+    }
+
+    // =========================================================================
     // 4. Validasi Ringan Sebelum Kirim
     // =========================================================================
     const form = document.getElementById("send-message-form");

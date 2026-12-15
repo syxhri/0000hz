@@ -1530,7 +1530,7 @@ select {
     }
 
     .category-radio-grid {
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
     }
 
     .footer-inner {
@@ -1538,6 +1538,13 @@ select {
         align-items: center;
         justify-content: space-between;
     }
+}
+
+.custom-category-wrap {
+    margin-top: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
 }
 
 @media (min-width: 860px) {

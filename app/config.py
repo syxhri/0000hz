@@ -25,4 +25,5 @@ class Config:
     MAX_CONTENT_LENGTH = 64 * 1024
     MAX_MESSAGE_LENGTH = 500
     MAX_RECIPIENT_LENGTH = 80
+    MAX_CATEGORY_LENGTH = 30
     VALID_CATEGORIES = ("rindu", "maaf", "terima kasih", "semangat")

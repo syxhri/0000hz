@@ -86,7 +86,7 @@
             <span>
                 {{ messages | length }} PITA DITEMUKAN
                 {% if search %} · "{{ search }}"{% endif %}
-                {% if active_category %} · {{ categories[active_category].label | upper }}{% endif %}
+                {% if active_category %} · {{ (categories[active_category].label if active_category in categories else active_category) | upper }}{% endif %}
             </span>
             <a href="{{ url_for('main.index') }}" class="reset-link">Atur ulang</a>
         </div>
