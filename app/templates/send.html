@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="page-intro">
-    <p class="hero-kicker mono-text">REKAM PITA BARU · TANPA LOGIN</p>
+    <p class="mono-text intro-kicker">REKAM PITA BARU · TANPA LOGIN</p>
     <h1 class="page-title">Kirim Pesan Anonim</h1>
     <p class="page-subtitle">
         Tuliskan pesan untuk seseorang dan pilih satu lagu pengiring. Identitas pengirim tidak pernah diminta.
@@ -14,9 +14,9 @@
 <form method="post" action="{{ url_for('main.send_message') }}" class="studio-form" id="send-message-form" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-    <!-- Bagian 1: Penerima, Kategori, Isi -->
-    <div class="studio-panel">
-        <div class="panel-head mono-text">01 · ISI PESAN</div>
+    <!-- Bagian 1 -->
+    <div class="form-section">
+        <div class="section-head mono-text">01 / ISI PESAN</div>
 
         <div class="field-group">
             <label for="recipient_name">Nama Penerima <span class="req">*</span></label>
@@ -62,14 +62,14 @@
         </div>
     </div>
 
-    <!-- Bagian 2: Pencarian Lagu (iTunes Search API lewat backend) -->
-    <div class="studio-panel">
-        <div class="panel-head mono-text">02 · LAGU PENGIRING</div>
+    <!-- Bagian 2 -->
+    <div class="form-section">
+        <div class="section-head mono-text">02 / LAGU PENGIRING</div>
 
         <div class="field-group">
             <label for="song-search-input">Cari Lagu <span class="req">*</span></label>
-            <div class="search-input-wrap">
-                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="search-line">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
@@ -78,10 +78,9 @@
                        placeholder="Ketik judul lagu atau nama artis (mis. Bertaut Nadin)..."
                        autocomplete="off">
             </div>
-            <p class="field-hint">Pencarian otomatis melalui katalog iTunes Indonesia. Kamu bisa mendengar preview 30 detik sebelum memilih.</p>
+            <p class="field-hint">Pencarian otomatis lewat katalog iTunes Indonesia dengan preview 30 detik.</p>
         </div>
 
-        <!-- Hidden inputs lagu terpilih -->
         <input type="hidden" name="song_track_id" id="song_track_id" value="{{ form_data.get('song_track_id', '') }}">
         <input type="hidden" name="song_title" id="song_title" value="{{ form_data.get('song_title', '') }}">
         <input type="hidden" name="song_artist" id="song_artist" value="{{ form_data.get('song_artist', '') }}">
@@ -89,12 +88,11 @@
         <input type="hidden" name="song_preview_url" id="song_preview_url" value="{{ form_data.get('song_preview_url', '') }}">
         <input type="hidden" name="song_apple_url" id="song_apple_url" value="{{ form_data.get('song_apple_url', '') }}">
 
-        <!-- Pratinjau lagu terpilih -->
         <div id="selected-song-box"
              class="selected-song-box {% if not form_data.get('song_title') %}is-hidden{% endif %}">
             <div class="selected-song-top">
                 <span class="mono-text selected-badge">LAGU TERPILIH</span>
-                <button type="button" class="btn-text-danger" id="clear-song-btn">Ganti Lagu</button>
+                <button type="button" class="btn-text-muted" id="clear-song-btn">Ganti Lagu</button>
             </div>
             <div class="selected-song-body">
                 <img id="selected-song-artwork"
@@ -108,14 +106,13 @@
             </div>
         </div>
 
-        <!-- Status & daftar hasil pencarian -->
         <div id="song-search-status" class="search-status mono-text" aria-live="polite"></div>
         <div id="song-results-list" class="song-results-list" role="listbox" aria-label="Hasil pencarian lagu"></div>
     </div>
 
-    <!-- Bagian 3: Kapsul Waktu (Opsional, WITA) -->
-    <div class="studio-panel">
-        <div class="panel-head mono-text">03 · KAPSUL WAKTU (OPSIONAL)</div>
+    <!-- Bagian 3 -->
+    <div class="form-section">
+        <div class="section-head mono-text">03 / KAPSUL WAKTU (OPSIONAL)</div>
 
         <label class="capsule-toggle">
             <input type="checkbox"
@@ -140,14 +137,13 @@
                        value="{{ form_data.get('unlock_at', '') }}">
                 <p class="field-hint">
                     Waktu server WITA saat ini: <strong class="mono-text">{{ current_wita_time }}</strong>.
-                    Sebelum waktunya tiba, browser hanya menerima hitung mundur tanpa isi maupun lagu.
                 </p>
             </div>
         </div>
     </div>
 
     <div class="form-actions">
-        <a href="{{ url_for('main.index') }}" class="btn-secondary">Batal</a>
+        <a href="{{ url_for('main.index') }}" class="btn-ghost">Batal</a>
         <button type="submit" class="btn-primary" id="submit-message-btn">
             Pancarkan Pesan
         </button>

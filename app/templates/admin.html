@@ -5,33 +5,21 @@
 {% block content %}
 <section class="admin-header">
     <div>
-        <p class="hero-kicker mono-text">MODERASI SIARAN · 00.00 Hz</p>
+        <p class="mono-text intro-kicker">MODERASI SIARAN · 00.00 Hz</p>
         <h1 class="page-title">Panel Admin</h1>
     </div>
 
     <form method="post" action="{{ url_for('admin.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn-secondary">Keluar</button>
+        <button type="submit" class="btn-ghost">Keluar</button>
     </form>
 </section>
 
-<section class="admin-stats" aria-label="Ringkasan pesan">
-    <div class="stat-tile">
-        <span class="stat-num mono-text">{{ stats.total }}</span>
-        <span class="stat-label">Total Pesan</span>
-    </div>
-    <div class="stat-tile">
-        <span class="stat-num mono-text">{{ stats.visible }}</span>
-        <span class="stat-label">Tampil di Beranda</span>
-    </div>
-    <div class="stat-tile">
-        <span class="stat-num mono-text">{{ stats.hidden }}</span>
-        <span class="stat-label">Disembunyikan</span>
-    </div>
-    <div class="stat-tile">
-        <span class="stat-num mono-text">{{ stats.locked }}</span>
-        <span class="stat-label">Kapsul Terkunci</span>
-    </div>
+<section class="admin-stats-strip mono-text" aria-label="Ringkasan pesan">
+    <div class="stat-inline"><strong>{{ stats.total }}</strong> Total</div>
+    <div class="stat-inline"><strong>{{ stats.visible }}</strong> Tayang</div>
+    <div class="stat-inline"><strong>{{ stats.hidden }}</strong> Tersembunyi</div>
+    <div class="stat-inline"><strong>{{ stats.locked }}</strong> Kapsul</div>
 </section>
 
 <section class="admin-list" aria-label="Daftar seluruh pesan">
@@ -46,12 +34,12 @@
                         <span>·</span>
                         <span>{{ msg.created_at_display }}</span>
                         {% if msg.is_hidden %}
-                            <span class="status-pill status-hidden">Disembunyikan</span>
+                            <span class="status-pill status-hidden">DISEMBUNYIKAN</span>
                         {% else %}
-                            <span class="status-pill status-visible">Tayang</span>
+                            <span class="status-pill status-visible">TAYANG</span>
                         {% endif %}
                         {% if msg.is_locked %}
-                            <span class="status-pill status-locked">Kapsul ({{ msg.unlock_at_display }})</span>
+                            <span class="status-pill status-locked">KAPSUL {{ msg.unlock_at_display }}</span>
                         {% endif %}
                     </div>
 
@@ -63,7 +51,7 @@
                 <div class="admin-row-actions">
                     <form method="post" action="{{ url_for('admin.toggle_hide', message_id=msg.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn-secondary btn-sm">
+                        <button type="submit" class="btn-ghost btn-sm">
                             {% if msg.is_hidden %}Tampilkan{% else %}Sembunyikan{% endif %}
                         </button>
                     </form>
