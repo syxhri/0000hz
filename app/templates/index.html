@@ -4,10 +4,20 @@
 
 {% block content %}
 <section class="hero-band">
+    <div class="hero-wave-bg" aria-hidden="true">
+        <svg class="oscilloscope-svg" viewBox="0 0 600 120" preserveAspectRatio="none">
+            <path class="wave-line wave-back" d="M0,60 Q75,20 150,60 T300,60 T450,60 T600,60" />
+            <path class="wave-line wave-front" d="M0,60 Q50,95 100,60 T200,60 T300,60 T400,60 T500,60 T600,60" />
+        </svg>
+    </div>
+
     <div class="hero-copy">
-        <p class="hero-kicker mono-text">SIARAN TENGAH MALAM · ANONIM</p>
+        <p class="hero-kicker mono-text">
+            <span class="live-dot" aria-hidden="true"></span>
+            SIARAN TENGAH MALAM · ANONIM · 00.00 Hz
+        </p>
         <h1 class="hero-title">
-            <span class="hero-freq">00.00 Hz</span>
+            <span class="hero-freq">00.00 <span class="hero-hz">Hz</span></span>
             <span class="hero-tagline">{{ app_tagline }}</span>
         </h1>
         <p class="hero-desc">
@@ -16,7 +26,7 @@
     </div>
 
     <div class="hero-actions">
-        <a href="{{ url_for('main.send_message') }}" class="btn-primary">
+        <a href="{{ url_for('main.send_message') }}" class="btn-primary btn-glow">
             Rekam Pesan Baru
         </a>
     </div>

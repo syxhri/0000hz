@@ -18,6 +18,9 @@
             <a href="{{ url_for('main.index') }}" class="brand-dial" aria-label="Beranda 00.00 Hz">
                 <span class="signal-led" aria-hidden="true"></span>
                 <span class="freq-readout">00.00 <span class="freq-unit">Hz</span></span>
+                <span class="eq-bars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </span>
             </a>
 
             <nav class="main-nav" aria-label="Navigasi utama">
@@ -35,7 +38,10 @@
         <div class="dial-scale" aria-hidden="true">
             <div class="container dial-scale-inner">
                 <span>88</span><span>·</span><span>92</span><span>·</span><span>96</span><span>·</span>
-                <span class="dial-center-mark">00.00 Hz</span>
+                <span class="dial-center-mark">
+                    <span class="dial-needle"></span>
+                    00.00 Hz
+                </span>
                 <span>·</span><span>100</span><span>·</span><span>104</span><span>·</span><span>108</span>
             </div>
         </div>
