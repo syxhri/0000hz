@@ -152,7 +152,8 @@
                 const previewBtn = document.createElement("button");
                 previewBtn.type = "button";
                 previewBtn.className = "preview-btn mono-text";
-                previewBtn.setAttribute("data-preview-url", song.previewUrl);
+                previewBtn.setAttribute("data-preview-url", song.audioProxyUrl || song.previewUrl);
+                previewBtn.setAttribute("data-fallback-url", song.previewUrl);
                 previewBtn.setAttribute("data-song-title", song.title);
                 previewBtn.setAttribute("aria-label", "Putar atau jeda preview " + song.title);
 

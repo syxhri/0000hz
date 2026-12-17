@@ -1,5 +1,5 @@
 <article class="cassette-card reveal-item {% if msg.is_locked %}is-locked{% endif %} cat-{{ msg.category | replace(' ', '-') }}"
-         data-message-id="{{ msg.id }}"
+         data-message-id="{{ msg.public_id }}"
          {% if msg.is_locked %}data-unlock-iso="{{ msg.unlock_at_iso }}"{% endif %}
          role="button"
          tabindex="0"
@@ -7,9 +7,9 @@
 
     <div class="card-spotlight" aria-hidden="true"></div>
 
-    <!-- Header kartu: nomor, kode kategori, dan label -->
+    <!-- Header kartu: kode unik, kategori, dan label -->
     <div class="cassette-head mono-text">
-        <span class="tape-code">#{{ "%03d" | format(msg.id) }} · {{ msg.channel_code }}</span>
+        <span class="tape-code">{{ msg.public_id | upper }} · {{ msg.channel_code }}</span>
         <div class="cassette-badges">
             {% if msg.is_capsule %}
                 <span class="capsule-tag">{% if msg.is_locked %}TERJADWAL{% else %}TERBUKA{% endif %}</span>
@@ -84,8 +84,9 @@
                 {% if msg.song_preview_url %}
                     <button type="button"
                             class="preview-btn mono-text"
-                            data-preview-url="{{ msg.song_preview_url }}"
-                            data-message-id="{{ msg.id }}"
+                            data-preview-url="{{ msg.audio_proxy_url or msg.song_preview_url }}"
+                            data-fallback-url="{{ msg.song_preview_url }}"
+                            data-message-id="{{ msg.public_id }}"
                             data-song-title="{{ msg.song_title }}"
                             aria-label="Putar atau jeda preview {{ msg.song_title }}"
                             title="Putar / Jeda preview 30 detik">
@@ -97,8 +98,8 @@
 
             {% if msg.song_preview_url %}
                 <div class="preview-progress-track"
-                     data-progress-for="{{ msg.id }}"
-                     data-preview-url="{{ msg.song_preview_url }}"
+                     data-progress-for="{{ msg.public_id }}"
+                     data-preview-url="{{ msg.audio_proxy_url or msg.song_preview_url }}"
                      aria-hidden="true">
                     <div class="preview-progress-bar"></div>
                 </div>

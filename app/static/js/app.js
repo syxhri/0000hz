@@ -1,9 +1,9 @@
 /**
  * 00.00 Hz — Skrip utama:
- * 1. Pemutar preview audio 30 detik dengan pause/resume, seek, dan sinkronisasi kartu <-> modal
- * 2. Modal detail pesan (klik kartu, keyboard, deep-link ?pesan=<id>, salin tautan)
- * 3. Osiloskop gelombang frekuensi interaktif (bereaksi terhadap audio & kursor)
- * 4. Animasi hidup: hero tuner scramble, scroll reveal, card spotlight, dial scroll, jam WITA, hitung mundur
+ * 1. Pemutar preview audio 30 detik (pause/resume, seek, sinkronisasi kartu <-> modal)
+ * 2. Web Audio API real-time FFT & beat analyzer untuk osiloskop, header EQ, dan modal EQ
+ * 3. Modal detail pesan dengan tautan unik /p/<public_id> (pushState, popstate, salin tautan)
+ * 4. Animasi hidup: hero tuner lock-in, scroll reveal, spotlight kursor, dial scroll, jam WITA, hitung mundur
  */
 
 (function () {
@@ -14,13 +14,53 @@
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // =========================================================================
-    // 1. Pemutar Audio Preview 30 Detik (Pause & Resume, Tanpa Reset Saat Jeda)
+    // 1. Pemutar Audio Preview + Web Audio API Beat Analyzer
     // =========================================================================
     const audio = new Audio();
     audio.preload = "metadata";
 
+    let audioCtx = null;
+    let analyser = null;
+    let mediaSource = null;
+    let freqData = null;
+    let timeData = null;
+    let webAudioReady = false;
+
+    function ensureWebAudio() {
+        if (webAudioReady) {
+            if (audioCtx && audioCtx.state === "suspended") {
+                audioCtx.resume().catch(function () {});
+            }
+            return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        try {
+            audioCtx = new AudioCtx();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.78;
+            mediaSource = audioCtx.createMediaElementSource(audio);
+            mediaSource.connect(analyser);
+            analyser.connect(audioCtx.destination);
+
+            freqData = new Uint8Array(analyser.frequencyBinCount);
+            timeData = new Uint8Array(analyser.fftSize);
+            webAudioReady = true;
+
+            if (audioCtx.state === "suspended") {
+                audioCtx.resume().catch(function () {});
+            }
+        } catch (_) {
+            webAudioReady = false;
+        }
+    }
+
     let currentKey = null;
     let currentUrl = null;
+    let currentFallbackUrl = null;
+    let usedFallback = false;
     let currentTitle = "";
     let audioState = "idle"; // "idle" | "playing" | "paused"
 
@@ -31,6 +71,8 @@
     const detailProgressBar = document.getElementById("detail-progress-bar");
     const detailTimeCurrent = document.getElementById("detail-time-current");
     const detailTimeTotal = document.getElementById("detail-time-total");
+    const headerEqSpans = Array.from(document.querySelectorAll("#header-eq-bars span"));
+    const modalEqSpans = Array.from(document.querySelectorAll(".detail-wave-mini span"));
 
     function formatSeconds(sec) {
         if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -46,8 +88,24 @@
         return msgId ? "msg-" + msgId : "url-" + url;
     }
 
+    function clearInlineEqStyles() {
+        headerEqSpans.forEach(function (span) {
+            span.style.transform = "";
+            span.style.opacity = "";
+        });
+        modalEqSpans.forEach(function (span) {
+            span.style.height = "";
+            span.style.opacity = "";
+        });
+        document.documentElement.style.setProperty("--beat-energy", "0");
+    }
+
     function syncGlobalAudioIndicators() {
         document.body.dataset.audioState = audioState;
+
+        if (audioState !== "playing") {
+            clearInlineEqStyles();
+        }
 
         if (waveStateLabel) {
             if (audioState === "playing") {
@@ -65,7 +123,7 @@
 
         if (waveAudioState) {
             if (audioState === "playing") {
-                waveAudioState.textContent = "PLAYING";
+                waveAudioState.textContent = "BEAT SYNC";
             } else if (audioState === "paused") {
                 waveAudioState.textContent = "PAUSED";
             } else {
@@ -80,7 +138,6 @@
                 ? Math.min(100, (audio.currentTime / audio.duration) * 100)
                 : 0;
 
-        // Sinkronisasi semua tombol preview (di kartu beranda, modal detail, dan halaman kirim)
         document.querySelectorAll(".preview-btn").forEach(function (btn) {
             const btnKey = getTrackKeyFromButton(btn);
             const isMatch = currentKey && btnKey === currentKey;
@@ -103,7 +160,6 @@
             }
         });
 
-        // Sinkronisasi state kartu kaset
         document.querySelectorAll(".cassette-card").forEach(function (card) {
             const msgId = card.getAttribute("data-message-id");
             const cardKey = msgId ? "msg-" + msgId : null;
@@ -118,7 +174,6 @@
             }
         });
 
-        // Sinkronisasi modal detail bila sedang terbuka untuk pesan yang sama
         if (detailDialogEl) {
             const modalMsgId = detailDialogEl.getAttribute("data-active-message-id");
             const modalKey = modalMsgId ? "msg-" + modalMsgId : null;
@@ -152,6 +207,8 @@
         audioState = "idle";
         currentKey = null;
         currentUrl = null;
+        currentFallbackUrl = null;
+        usedFallback = false;
         currentTitle = "";
         syncAllTrackUI();
     }
@@ -162,8 +219,9 @@
 
         const key = getTrackKeyFromButton(btn);
         const title = btn.getAttribute("data-song-title") || "";
+        const fallbackUrl = btn.getAttribute("data-fallback-url") || "";
 
-        // Jika tombol yang sama sedang diputar -> PAUSE (jangan reset currentTime!)
+        // Jika track yang sama sedang diputar -> PAUSE (jangan reset currentTime)
         if (currentKey === key && audioState === "playing") {
             audio.pause();
             audioState = "paused";
@@ -171,8 +229,9 @@
             return;
         }
 
-        // Jika tombol yang sama sedang dijeda -> RESUME dari posisi terakhir!
+        // Jika track yang sama sedang dijeda -> RESUME dari posisi terakhir
         if (currentKey === key && audioState === "paused") {
+            ensureWebAudio();
             audioState = "playing";
             syncAllTrackUI();
             audio.play().catch(function () {
@@ -181,22 +240,27 @@
             return;
         }
 
-        // Track baru -> hentikan yang lama dan mulai dari awal
+        // Track baru
         audio.pause();
+        ensureWebAudio();
+
         currentKey = key;
         currentUrl = url;
+        currentFallbackUrl = fallbackUrl;
+        usedFallback = false;
         currentTitle = title;
         audioState = "playing";
 
-        if (audio.src !== url) {
-            audio.src = url;
-        } else {
-            audio.currentTime = 0;
-        }
-
+        audio.src = url;
         syncAllTrackUI();
         audio.play().catch(function () {
-            resetAudioState();
+            if (!usedFallback && currentFallbackUrl && currentFallbackUrl !== url) {
+                usedFallback = true;
+                audio.src = currentFallbackUrl;
+                audio.play().catch(resetAudioState);
+            } else {
+                resetAudioState();
+            }
         });
     }
 
@@ -222,7 +286,15 @@
         resetAudioState();
     });
 
-    audio.addEventListener("error", resetAudioState);
+    audio.addEventListener("error", function () {
+        if (!usedFallback && currentFallbackUrl && currentFallbackUrl !== currentUrl) {
+            usedFallback = true;
+            audio.src = currentFallbackUrl;
+            audio.play().catch(resetAudioState);
+            return;
+        }
+        resetAudioState();
+    });
 
     document.addEventListener("click", function (event) {
         const btn = event.target.closest(".preview-btn");
@@ -255,10 +327,13 @@
     };
 
     // =========================================================================
-    // 2. Modal Detail Pesan
+    // 2. Modal Detail Pesan + Routing Tautan Unik (/p/<public_id>)
     // =========================================================================
     let activeModalMessage = null;
     let lastFocusedEl = null;
+    let homePathBeforeModal = window.location.pathname.startsWith("/p/")
+        ? "/"
+        : window.location.pathname + window.location.search;
 
     const detailCode = document.getElementById("detail-code");
     const detailCapsuleTag = document.getElementById("detail-capsule-tag");
@@ -281,8 +356,13 @@
     const detailCloseBtn = document.getElementById("detail-close-btn");
     const detailCopyLinkBtn = document.getElementById("detail-copy-link-btn");
 
-    function pad3(num) {
-        return String(num).padStart(3, "0");
+    function getMessagePublicId(msg) {
+        return String(msg.public_id || msg.id || "");
+    }
+
+    function getMessageSharePath(msg) {
+        if (msg.share_path) return msg.share_path;
+        return "/p/" + encodeURIComponent(getMessagePublicId(msg));
     }
 
     function createPlatformLink(href, text) {
@@ -298,11 +378,12 @@
     function populateDetailModal(msg) {
         if (!detailModalEl || !detailDialogEl || !msg) return;
 
+        const pubId = getMessagePublicId(msg);
         activeModalMessage = msg;
-        detailDialogEl.setAttribute("data-active-message-id", String(msg.id));
+        detailDialogEl.setAttribute("data-active-message-id", pubId);
 
         if (detailCode) {
-            detailCode.textContent = "#" + pad3(msg.id) + " · " + (msg.channel_code || "CH-00");
+            detailCode.textContent = pubId.toUpperCase() + " · " + (msg.channel_code || "CH-00");
         }
         if (detailCategoryStamp) {
             detailCategoryStamp.textContent = msg.category_label || msg.category || "";
@@ -355,14 +436,16 @@
                 detailSongFallback.classList.remove("is-hidden");
             }
 
-            if (msg.song_preview_url && detailPreviewBtn && detailScrubber && detailProgressTrack) {
-                detailPreviewBtn.setAttribute("data-preview-url", msg.song_preview_url);
-                detailPreviewBtn.setAttribute("data-message-id", String(msg.id));
+            const playUrl = msg.audio_proxy_url || msg.song_preview_url || "";
+            if (playUrl && detailPreviewBtn && detailScrubber && detailProgressTrack) {
+                detailPreviewBtn.setAttribute("data-preview-url", playUrl);
+                detailPreviewBtn.setAttribute("data-fallback-url", msg.song_preview_url || "");
+                detailPreviewBtn.setAttribute("data-message-id", pubId);
                 detailPreviewBtn.setAttribute("data-song-title", msg.song_title || "");
                 detailPreviewBtn.classList.remove("is-hidden");
 
-                detailProgressTrack.setAttribute("data-progress-for", String(msg.id));
-                detailProgressTrack.setAttribute("data-preview-url", msg.song_preview_url);
+                detailProgressTrack.setAttribute("data-progress-for", pubId);
+                detailProgressTrack.setAttribute("data-preview-url", playUrl);
                 detailScrubber.classList.remove("is-hidden");
             } else {
                 if (detailPreviewBtn) detailPreviewBtn.classList.add("is-hidden");
@@ -391,10 +474,20 @@
         syncAllTrackUI();
     }
 
-    function openDetailModal(msg, triggerEl) {
+    function openDetailModal(msg, triggerEl, skipHistoryPush) {
         if (!detailModalEl || !msg) return;
         lastFocusedEl = triggerEl || document.activeElement;
         populateDetailModal(msg);
+
+        if (!skipHistoryPush && window.history && window.history.pushState) {
+            if (!window.location.pathname.startsWith("/p/")) {
+                homePathBeforeModal = window.location.pathname + window.location.search;
+            }
+            const targetPath = getMessageSharePath(msg);
+            if (window.location.pathname !== targetPath) {
+                window.history.pushState({ publicId: getMessagePublicId(msg) }, "", targetPath);
+            }
+        }
 
         detailModalEl.classList.remove("is-closing");
         detailModalEl.classList.add("is-open");
@@ -408,12 +501,18 @@
         }
     }
 
-    function closeDetailModal() {
+    function closeDetailModal(fromPopState) {
         if (!detailModalEl || !detailModalEl.classList.contains("is-open")) return;
         detailModalEl.classList.add("is-closing");
         detailModalEl.classList.remove("is-open");
         detailModalEl.setAttribute("aria-hidden", "true");
         document.body.classList.remove("modal-open");
+
+        if (!fromPopState && window.history && window.history.replaceState) {
+            if (window.location.pathname.startsWith("/p/")) {
+                window.history.replaceState({}, "", homePathBeforeModal || "/");
+            }
+        }
 
         window.setTimeout(function () {
             detailModalEl.classList.remove("is-closing");
@@ -428,16 +527,15 @@
         if (!payloadEl) return;
         try {
             const msg = JSON.parse(payloadEl.textContent);
-            openDetailModal(msg, card);
+            openDetailModal(msg, card, false);
         } catch (_) {
             // Abaikan bila payload rusak
         }
     }
 
-    // Klik kartu kaset -> buka detail modal
     document.addEventListener("click", function (event) {
         if (event.target.closest("[data-close-modal='true']")) {
-            closeDetailModal();
+            closeDetailModal(false);
             return;
         }
 
@@ -447,10 +545,9 @@
         openCardDetail(card);
     });
 
-    // Keyboard support untuk kartu kaset & Escape tutup modal
     document.addEventListener("keydown", function (event) {
         if (event.key === "Escape") {
-            closeDetailModal();
+            closeDetailModal(false);
             return;
         }
 
@@ -463,15 +560,22 @@
         }
     });
 
+    window.addEventListener("popstate", function () {
+        if (!window.location.pathname.startsWith("/p/")) {
+            closeDetailModal(true);
+        }
+    });
+
     if (detailCloseBtn) {
-        detailCloseBtn.addEventListener("click", closeDetailModal);
+        detailCloseBtn.addEventListener("click", function () {
+            closeDetailModal(false);
+        });
     }
 
     if (detailCopyLinkBtn) {
         detailCopyLinkBtn.addEventListener("click", function () {
             if (!activeModalMessage) return;
-            const shareUrl =
-                window.location.origin + "/?pesan=" + encodeURIComponent(activeModalMessage.id);
+            const shareUrl = window.location.origin + getMessageSharePath(activeModalMessage);
 
             const showCopied = function () {
                 detailCopyLinkBtn.textContent = "Tersalin ✓";
@@ -490,31 +594,44 @@
         });
     }
 
-    // Deep-link: jika URL memiliki ?pesan=<id>, buka modal otomatis
+    // Jika halaman dibuka langsung melalui tautan unik /p/<public_id>
     if (detailModalEl) {
-        const params = new URLSearchParams(window.location.search);
-        const targetId = params.get("pesan");
-        if (targetId && /^\d+$/.test(targetId)) {
-            const matchingCard = document.querySelector(
-                '.cassette-card[data-message-id="' + targetId + '"]'
-            );
-            if (matchingCard) {
-                window.setTimeout(function () {
-                    openCardDetail(matchingCard);
-                }, 220);
-            } else {
-                fetch("/api/messages/" + encodeURIComponent(targetId), {
-                    headers: { Accept: "application/json" },
-                })
-                    .then(function (r) {
-                        return r.ok ? r.json() : null;
+        const initialPayloadEl = document.getElementById("initial-message-payload");
+        if (initialPayloadEl) {
+            try {
+                const initialMsg = JSON.parse(initialPayloadEl.textContent);
+                if (initialMsg) {
+                    window.setTimeout(function () {
+                        openDetailModal(initialMsg, null, true);
+                    }, 120);
+                }
+            } catch (_) {}
+        } else {
+            // Kompatibilitas lama untuk query ?pesan=...
+            const params = new URLSearchParams(window.location.search);
+            const targetId = params.get("pesan");
+            if (targetId) {
+                const matchingCard = document.querySelector(
+                    '.cassette-card[data-message-id="' + targetId + '"]'
+                );
+                if (matchingCard) {
+                    window.setTimeout(function () {
+                        openCardDetail(matchingCard);
+                    }, 180);
+                } else {
+                    fetch("/api/messages/" + encodeURIComponent(targetId), {
+                        headers: { Accept: "application/json" },
                     })
-                    .then(function (data) {
-                        if (data && data.message) {
-                            openDetailModal(data.message, null);
-                        }
-                    })
-                    .catch(function () {});
+                        .then(function (r) {
+                            return r.ok ? r.json() : null;
+                        })
+                        .then(function (data) {
+                            if (data && data.message) {
+                                openDetailModal(data.message, null, false);
+                            }
+                        })
+                        .catch(function () {});
+                }
             }
         }
     }
@@ -550,9 +667,89 @@
     }
 
     // =========================================================================
-    // 4. Kanvas Osiloskop Gelombang Frekuensi Interaktif (Audio + Kursor)
+    // 4. Kanvas Osiloskop & Equalizer Reaktif Beat Audio Real-Time
     // =========================================================================
     const canvas = document.getElementById("hz-canvas");
+    let rollingBass = 0.12;
+    let beatPulse = 0;
+
+    function readLiveAudioMetrics() {
+        if (audioState !== "playing" || !webAudioReady || !analyser || !freqData || !timeData) {
+            beatPulse *= 0.85;
+            return {
+                hasSignal: false,
+                bass: 0,
+                mid: 0,
+                high: 0,
+                overall: 0,
+                beat: beatPulse,
+            };
+        }
+
+        analyser.getByteFrequencyData(freqData);
+        analyser.getByteTimeDomainData(timeData);
+
+        let bassSum = 0;
+        for (let i = 1; i <= 7; i++) bassSum += freqData[i];
+        const bass = bassSum / (7 * 255);
+
+        let midSum = 0;
+        for (let i = 8; i <= 28; i++) midSum += freqData[i];
+        const mid = midSum / (21 * 255);
+
+        let highSum = 0;
+        for (let i = 29; i <= 64; i++) highSum += freqData[i];
+        const high = highSum / (36 * 255);
+
+        const overall = bass * 0.5 + mid * 0.35 + high * 0.15;
+
+        // Deteksi kick / beat bass dibandingkan rata-rata berjalan
+        rollingBass = rollingBass * 0.91 + bass * 0.09;
+        if (bass > rollingBass * 1.15 && bass > 0.14) {
+            const kick = Math.min(1, (bass - rollingBass) * 3.8 + bass * 0.35);
+            beatPulse = Math.max(beatPulse, kick);
+        } else {
+            beatPulse *= 0.86;
+        }
+
+        const hasSignal = overall > 0.008;
+
+        // Gerakkan header EQ & modal EQ mengikuti frekuensi audio asli
+        if (hasSignal) {
+            const headerBins = [2, 5, 11, 20, 34];
+            headerEqSpans.forEach(function (span, idx) {
+                const v = (freqData[headerBins[idx]] || 0) / 255;
+                const scale = Math.max(0.24, Math.min(1.2, 0.24 + v * 1.05));
+                span.style.transform = "scaleY(" + scale.toFixed(2) + ")";
+                span.style.opacity = (0.45 + v * 0.55).toFixed(2);
+            });
+
+            if (detailDialogEl && detailDialogEl.classList.contains("is-playing")) {
+                const modalBins = [2, 4, 8, 14, 24, 38];
+                modalEqSpans.forEach(function (span, idx) {
+                    const v = (freqData[modalBins[idx]] || 0) / 255;
+                    const px = Math.max(3, Math.round(3 + v * 11));
+                    span.style.height = px + "px";
+                    span.style.opacity = (0.4 + v * 0.6).toFixed(2);
+                });
+            }
+
+            document.documentElement.style.setProperty(
+                "--beat-energy",
+                Math.min(1, overall * 0.8 + beatPulse * 0.5).toFixed(3)
+            );
+        }
+
+        return {
+            hasSignal: hasSignal,
+            bass: bass,
+            mid: mid,
+            high: high,
+            overall: overall,
+            beat: beatPulse,
+        };
+    }
+
     if (canvas && canvas.getContext) {
         const ctx = canvas.getContext("2d");
         let phase = 0;
@@ -580,22 +777,84 @@
             pointerActive = false;
         });
 
-        function drawSpectrumTicks(w, h, energy) {
-            const bars = Math.max(28, Math.floor(w / 18));
+        function drawSpectrumTicks(w, h, energy, metrics) {
+            const bars = Math.max(32, Math.floor(w / 14));
             const mid = h / 2;
-            ctx.fillStyle = "rgba(255, 255, 255, " + (0.06 + energy * 0.08).toFixed(3) + ")";
+
             for (let i = 0; i < bars; i++) {
                 const t = (i + 0.5) / bars;
                 const env = Math.sin(t * Math.PI);
-                const wave =
-                    Math.abs(Math.sin(t * 14 + phase * 1.4) * Math.cos(t * 7 - phase * 0.9));
-                const barH = Math.max(2, wave * h * 0.42 * energy * env);
+                let barH;
+                let alpha;
+
+                if (metrics.hasSignal && freqData) {
+                    // Petakan posisi simetris dari tengah ke tepi (bass di tengah, treble di tepi)
+                    const symDist = Math.abs(t - 0.5) * 2;
+                    const binIndex = Math.min(
+                        freqData.length - 1,
+                        Math.max(1, Math.floor(Math.pow(symDist, 1.35) * 48) + 1)
+                    );
+                    const val = freqData[binIndex] / 255;
+                    barH = Math.max(2, val * h * (0.76 + metrics.beat * 0.22) * (0.35 + 0.65 * env));
+                    alpha = 0.12 + val * 0.48 + metrics.beat * 0.14;
+                } else {
+                    const wave = Math.abs(
+                        Math.sin(t * 14 + phase * 1.4) * Math.cos(t * 7 - phase * 0.9)
+                    );
+                    barH = Math.max(2, wave * h * 0.42 * energy * env);
+                    alpha = 0.06 + energy * 0.08;
+                }
+
                 const x = t * w;
-                ctx.fillRect(x - 0.75, mid - barH / 2, 1.5, barH);
+                ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.85, alpha).toFixed(3) + ")";
+                ctx.fillRect(x - 1, mid - barH / 2, 2, barH);
             }
         }
 
-        function drawWave(w, h, ampScale, freq, speedOffset, alpha, lineWidth, withNodes) {
+        function drawLiveTimeWaveform(w, h, metrics) {
+            if (!timeData) return;
+            const mid = h / 2;
+            const len = timeData.length;
+            const nodes = [];
+
+            ctx.beginPath();
+            for (let i = 0; i < len; i++) {
+                const t = i / (len - 1);
+                const x = t * w;
+                const env = Math.sin(t * Math.PI);
+                const sample = (timeData[i] - 128) / 128; // -1..1
+
+                const distToPointer = Math.abs(t - pointerX);
+                const pointerBoost =
+                    pointerEnergy > 0.01
+                        ? Math.exp(-Math.pow(distToPointer * 7.5, 2)) * pointerEnergy * 0.65
+                        : 0;
+
+                const gain = (1.15 + metrics.beat * 0.7 + pointerBoost) * env;
+                const y = mid + sample * (h * 0.46) * gain;
+
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+
+                if (i > 0 && i < len - 1 && i % Math.floor(len / 8) === 0) {
+                    nodes.push({ x: x, y: y, env: env });
+                }
+            }
+
+            ctx.strokeStyle = "rgba(255, 255, 255, " + (0.78 + metrics.beat * 0.22).toFixed(2) + ")";
+            ctx.lineWidth = 1.6 + metrics.beat * 1.1;
+            ctx.stroke();
+
+            const dotRadius = 2.0 + metrics.beat * 2.6;
+            nodes.forEach(function (pt) {
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, dotRadius, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(255, 255, 255, " + (0.5 + 0.5 * pt.env).toFixed(2) + ")";
+                ctx.fill();
+            });
+        }
+
+        function drawWave(w, h, ampScale, freq, speedOffset, alpha, lineWidth, withNodes, beatBoost) {
             ctx.beginPath();
             const mid = h / 2;
             const steps = Math.max(100, Math.floor(w / 3.5));
@@ -606,14 +865,13 @@
                 const x = t * w;
                 const envelope = Math.sin(t * Math.PI);
 
-                // Pengaruh interaktif kursor pada gelombang
                 const distToPointer = Math.abs(t - pointerX);
                 const pointerBoost =
                     pointerEnergy > 0.01
                         ? Math.exp(-Math.pow(distToPointer * 7.5, 2)) * pointerEnergy * 0.85
                         : 0;
 
-                const localAmp = ampScale * (1 + pointerBoost);
+                const localAmp = ampScale * (1 + pointerBoost + (beatBoost || 0));
                 const y =
                     mid +
                     Math.sin(t * Math.PI * freq + phase * speedOffset) *
@@ -636,7 +894,7 @@
             if (withNodes) {
                 nodes.forEach(function (pt) {
                     ctx.beginPath();
-                    ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+                    ctx.arc(pt.x, pt.y, 2.2 + (beatBoost || 0) * 2.2, 0, Math.PI * 2);
                     ctx.fillStyle = "rgba(255, 255, 255, " + (0.45 + 0.45 * pt.env).toFixed(2) + ")";
                     ctx.fill();
                 });
@@ -650,27 +908,47 @@
 
             ctx.clearRect(0, 0, w, h);
 
-            // Garis sumbu tengah tipis
+            const metrics = readLiveAudioMetrics();
+
+            // Garis sumbu tengah tipis (sedikit lebih terang saat beat)
             ctx.beginPath();
             ctx.moveTo(0, h / 2);
             ctx.lineTo(w, h / 2);
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+            ctx.strokeStyle = "rgba(255, 255, 255, " + (0.08 + metrics.beat * 0.14).toFixed(3) + ")";
             ctx.lineWidth = 1;
             ctx.stroke();
 
             const targetAmp =
-                audioState === "playing" ? 1.55 : audioState === "paused" ? 0.42 : 0.92;
+                audioState === "playing"
+                    ? metrics.hasSignal
+                        ? 0.9 + metrics.overall * 1.9 + metrics.beat * 0.75
+                        : 1.45
+                    : audioState === "paused"
+                    ? 0.4
+                    : 0.9;
             const targetSpeed =
-                audioState === "playing" ? 0.075 : audioState === "paused" ? 0.008 : 0.028;
+                audioState === "playing"
+                    ? 0.045 + metrics.overall * 0.09 + metrics.beat * 0.06
+                    : audioState === "paused"
+                    ? 0.008
+                    : 0.028;
 
-            currentAmp += (targetAmp - currentAmp) * 0.065;
-            currentSpeed += (targetSpeed - currentSpeed) * 0.065;
+            currentAmp += (targetAmp - currentAmp) * 0.14;
+            currentSpeed += (targetSpeed - currentSpeed) * 0.12;
             pointerEnergy += ((pointerActive ? 1 : 0) - pointerEnergy) * 0.09;
 
-            drawSpectrumTicks(w, h, currentAmp);
-            drawWave(w, h, currentAmp * 0.5, 4.0, 0.65, 0.16, 1, false);
-            drawWave(w, h, currentAmp * 0.82, 6.2, -1.05, 0.34, 1.25, false);
-            drawWave(w, h, currentAmp * 1.0, 8.6, 1.4, 0.9, 1.65, true);
+            drawSpectrumTicks(w, h, currentAmp, metrics);
+
+            if (metrics.hasSignal) {
+                // Gelombang harmonik latar mengikuti bass & mid, + waveform real-time dari audio
+                drawWave(w, h, currentAmp * 0.48, 4.2, 0.7, 0.18, 1, false, metrics.bass * 0.4);
+                drawWave(w, h, currentAmp * 0.72, 6.4, -1.1, 0.3, 1.15, false, metrics.mid * 0.4);
+                drawLiveTimeWaveform(w, h, metrics);
+            } else {
+                drawWave(w, h, currentAmp * 0.5, 4.0, 0.65, 0.16, 1, false, 0);
+                drawWave(w, h, currentAmp * 0.82, 6.2, -1.05, 0.34, 1.25, false, 0);
+                drawWave(w, h, currentAmp * 1.0, 8.6, 1.4, 0.9, 1.65, true, 0);
+            }
 
             if (!reduceMotion) {
                 phase += currentSpeed;
@@ -681,6 +959,15 @@
         resizeCanvas();
         window.addEventListener("resize", resizeCanvas);
         renderFrame();
+    } else if (!reduceMotion) {
+        // Pada halaman tanpa kanvas utama (mis. /kirim), tetap update header EQ saat audio diputar
+        function eqLoop() {
+            if (audioState === "playing") {
+                readLiveAudioMetrics();
+            }
+            window.requestAnimationFrame(eqLoop);
+        }
+        window.requestAnimationFrame(eqLoop);
     }
 
     // =========================================================================
@@ -721,7 +1008,6 @@
         );
     }
 
-    // Efek spotlight halus mengikuti kursor di permukaan setiap kartu kaset
     if (!reduceMotion && window.matchMedia("(pointer: fine)").matches) {
         document.querySelectorAll(".cassette-card").forEach(function (card) {
             card.addEventListener("mousemove", function (e) {
@@ -734,7 +1020,6 @@
         });
     }
 
-    // Scroll-driven radio dial needle di header
     const dialNeedle = document.getElementById("dial-needle");
     if (dialNeedle && !reduceMotion) {
         let ticking = false;
@@ -758,7 +1043,6 @@
         );
     }
 
-    // IntersectionObserver untuk animasi scroll reveal yang mulus & staggered
     const revealItems = Array.from(document.querySelectorAll(".reveal-item"));
     if (revealItems.length > 0) {
         if (!reduceMotion && "IntersectionObserver" in window) {
@@ -804,9 +1088,7 @@
                     hour12: false,
                 }).format(now);
                 clockEl.textContent = formatted.replace(/\./g, ":") + " WITA";
-            } catch (_) {
-                // Biarkan nilai dari server bila Intl timezone tidak tersedia
-            }
+            } catch (_) {}
         }
         updateWitaClock();
         window.setInterval(updateWitaClock, 1000);
@@ -868,7 +1150,7 @@
             const msgId = card
                 ? card.getAttribute("data-message-id")
                 : activeModalMessage
-                ? String(activeModalMessage.id)
+                ? getMessagePublicId(activeModalMessage)
                 : null;
             if (msgId) checkAndUnlockCapsule(msgId);
         }

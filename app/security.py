@@ -3,6 +3,7 @@
 from datetime import datetime
 from functools import wraps
 import hmac
+import secrets
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -10,11 +11,19 @@ from flask import redirect, request, session, url_for
 
 WITA = ZoneInfo("Asia/Makassar")
 UTC = ZoneInfo("UTC")
+PUBLIC_ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+ALLOWED_AUDIO_HOSTS = ("audio-ssl.itunes.apple.com",)
+ALLOWED_AUDIO_SUFFIXES = (".mzstatic.com",)
 
 BULAN_ID = (
     "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
     "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 )
+
+
+def generate_public_id(length: int = 10) -> str:
+    """Membuat ID publik acak yang aman untuk URL unik setiap pesan."""
+    return "".join(secrets.choice(PUBLIC_ID_ALPHABET) for _ in range(length))
 
 
 def now_utc_naive() -> datetime:
@@ -70,6 +79,20 @@ def sanitize_http_url(raw_url: str | None) -> str:
     if parsed.scheme in ("http", "https") and parsed.netloc:
         return cleaned
     return ""
+
+
+def is_allowed_audio_preview_url(raw_url: str | None) -> bool:
+    """Memverifikasi URL preview audio hanya berasal dari host resmi Apple/iTunes."""
+    safe_url = sanitize_http_url(raw_url)
+    if not safe_url:
+        return False
+    parsed = urlparse(safe_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return False
+    if host in ALLOWED_AUDIO_HOSTS:
+        return True
+    return any(host.endswith(suffix) for suffix in ALLOWED_AUDIO_SUFFIXES)
 
 
 def verify_admin_password(candidate: str, expected: str) -> bool:

@@ -59,6 +59,7 @@ def search_songs(query: str) -> list[dict[str, str]]:
         if not title or not artist:
             continue
 
+        preview_url = sanitize_http_url(item.get("previewUrl") or "")
         links = build_music_links(title, artist, item.get("trackViewUrl") or "")
         results.append({
             "trackId": str(item.get("trackId") or ""),
@@ -66,7 +67,8 @@ def search_songs(query: str) -> list[dict[str, str]]:
             "artist": artist,
             "album": (item.get("collectionName") or "").strip(),
             "artwork": _upgrade_artwork(item.get("artworkUrl100") or ""),
-            "previewUrl": sanitize_http_url(item.get("previewUrl") or ""),
+            "previewUrl": preview_url,
+            "audioProxyUrl": f"/api/audio-proxy?url={quote(preview_url, safe='')}" if preview_url else "",
             "appleMusicUrl": links["apple_music_url"],
             "spotifyUrl": links["spotify_url"],
             "ytMusicUrl": links["yt_music_url"],

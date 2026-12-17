@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import time
+from urllib.parse import quote
 import pymysql
 from pymysql.cursors import DictCursor
 
@@ -9,6 +10,8 @@ from app.config import Config
 from app.itunes import build_music_links
 from app.security import (
     format_wita_display,
+    generate_public_id,
+    is_allowed_audio_preview_url,
     now_utc_naive,
     sanitize_http_url,
     to_wita_iso,
@@ -38,7 +41,7 @@ def get_connection():
 
 
 def _create_tables(cursor) -> None:
-    """Membuat tabel app_meta dan messages bila belum ada."""
+    """Membuat tabel app_meta dan messages bila belum ada, serta migrasi kolom otomatis."""
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS app_meta (
@@ -54,6 +57,7 @@ def _create_tables(cursor) -> None:
         """
         CREATE TABLE IF NOT EXISTS messages (
             id INT AUTO_INCREMENT PRIMARY KEY,
+            public_id VARCHAR(24) NULL UNIQUE,
             seed_key VARCHAR(64) NULL UNIQUE,
             recipient_name VARCHAR(100) NOT NULL,
             content TEXT NOT NULL,
@@ -86,6 +90,35 @@ def _create_tables(cursor) -> None:
     col_info = cursor.fetchone()
     if col_info and (col_info.get("DATA_TYPE") or "").lower() == "enum":
         cursor.execute("ALTER TABLE messages MODIFY COLUMN category VARCHAR(40) NOT NULL")
+
+    # Migrasi otomatis kolom public_id untuk tautan unik setiap pesan
+    cursor.execute(
+        """
+        SELECT COLUMN_NAME
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages' AND COLUMN_NAME = 'public_id'
+        """,
+        (Config.DB_NAME,),
+    )
+    if not cursor.fetchone():
+        cursor.execute(
+            "ALTER TABLE messages ADD COLUMN public_id VARCHAR(24) NULL UNIQUE AFTER id"
+        )
+
+    # Backfill public_id bagi pesan lama yang belum memilikinya
+    cursor.execute("SELECT id FROM messages WHERE public_id IS NULL OR public_id = ''")
+    missing_rows = cursor.fetchall()
+    for row in missing_rows:
+        for _ in range(8):
+            candidate = generate_public_id()
+            try:
+                cursor.execute(
+                    "UPDATE messages SET public_id = %s WHERE id = %s",
+                    (candidate, row["id"]),
+                )
+                break
+            except pymysql.IntegrityError:
+                continue
 
 
 def _seed_initial_data(cursor) -> None:
@@ -193,6 +226,20 @@ def _seed_initial_data(cursor) -> None:
         ("initial_seed_done", "1"),
     )
 
+    # Pastikan semua baris seed memiliki public_id unik
+    cursor.execute("SELECT id FROM messages WHERE public_id IS NULL OR public_id = ''")
+    for row in cursor.fetchall():
+        for _ in range(8):
+            candidate = generate_public_id()
+            try:
+                cursor.execute(
+                    "UPDATE messages SET public_id = %s WHERE id = %s",
+                    (candidate, row["id"]),
+                )
+                break
+            except pymysql.IntegrityError:
+                continue
+
 
 def wait_and_init_db(max_retries: int = 30, delay_seconds: int = 2) -> None:
     """Menunggu MariaDB siap lalu membuat tabel dan data contoh otomatis."""
@@ -220,19 +267,31 @@ def wait_and_init_db(max_retries: int = 30, delay_seconds: int = 2) -> None:
     raise RuntimeError(f"Gagal terhubung ke MariaDB setelah {max_retries} percobaan: {last_error}")
 
 
+def _build_audio_proxy_url(preview_url: str) -> str:
+    """Mengubah URL preview iTunes menjadi URL same-origin proxy untuk Web Audio API."""
+    if not preview_url:
+        return ""
+    if is_allowed_audio_preview_url(preview_url):
+        return f"/api/audio-proxy?url={quote(preview_url, safe='')}"
+    return preview_url
+
+
 def serialize_message_for_public(row: dict) -> dict:
     """Menyiapkan data pesan untuk publik.
 
-    PENTING: Bila kapsul waktu belum terbuka (now < unlock_at),
+    PENTING: Bila pesan terjadwal belum terbuka (now < unlock_at),
     isi pesan dan seluruh detail lagu TIDAK BOLEH disertakan dalam output.
     """
     unlock_at = row.get("unlock_at")
     is_locked = unlock_at is not None and now_utc_naive() < unlock_at
     category = row["category"]
     cat_meta = CATEGORY_META.get(category, {"label": category.title(), "code": "CH-00"})
+    public_id = (row.get("public_id") or "").strip() or str(row["id"])
 
     base = {
         "id": row["id"],
+        "public_id": public_id,
+        "share_path": f"/p/{public_id}",
         "recipient_name": row["recipient_name"],
         "category": category,
         "category_label": cat_meta["label"],
@@ -252,12 +311,14 @@ def serialize_message_for_public(row: dict) -> dict:
         row["song_artist"],
         row.get("song_apple_url") or "",
     )
+    preview_url = sanitize_http_url(row.get("song_preview_url") or "")
     base.update({
         "content": row["content"],
         "song_title": row["song_title"],
         "song_artist": row["song_artist"],
         "song_artwork": sanitize_http_url(row.get("song_artwork") or ""),
-        "song_preview_url": sanitize_http_url(row.get("song_preview_url") or ""),
+        "song_preview_url": preview_url,
+        "audio_proxy_url": _build_audio_proxy_url(preview_url),
         "apple_music_url": links["apple_music_url"],
         "spotify_url": links["spotify_url"],
         "yt_music_url": links["yt_music_url"],
@@ -283,7 +344,7 @@ def list_public_messages(search: str = "", category: str = "") -> list[dict]:
 
     where_sql = " AND ".join(clauses)
     sql = f"""
-        SELECT id, recipient_name, content, category,
+        SELECT id, public_id, recipient_name, content, category,
                song_track_id, song_title, song_artist,
                song_artwork, song_preview_url, song_apple_url,
                unlock_at, created_at
@@ -330,13 +391,13 @@ def list_public_categories() -> dict[str, dict[str, str]]:
 
 
 def get_public_message_by_id(message_id: int) -> dict | None:
-    """Mengambil satu pesan publik berdasarkan ID (tetap menghormati kunci kapsul waktu)."""
+    """Mengambil satu pesan publik berdasarkan ID numerik."""
     conn = get_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT id, recipient_name, content, category,
+                SELECT id, public_id, recipient_name, content, category,
                        song_track_id, song_title, song_artist,
                        song_artwork, song_preview_url, song_apple_url,
                        unlock_at, created_at
@@ -344,6 +405,35 @@ def get_public_message_by_id(message_id: int) -> dict | None:
                 WHERE id = %s AND is_hidden = 0
                 """,
                 (message_id,),
+            )
+            row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        return None
+    return serialize_message_for_public(row)
+
+
+def get_public_message_by_public_id(public_id: str) -> dict | None:
+    """Mengambil satu pesan publik berdasarkan public_id unik."""
+    cleaned = (public_id or "").strip().lower()[:24]
+    if not cleaned:
+        return None
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, public_id, recipient_name, content, category,
+                       song_track_id, song_title, song_artist,
+                       song_artwork, song_preview_url, song_apple_url,
+                       unlock_at, created_at
+                FROM messages
+                WHERE public_id = %s AND is_hidden = 0
+                """,
+                (cleaned,),
             )
             row = cursor.fetchone()
     finally:
@@ -366,37 +456,44 @@ def create_message(
     song_preview_url: str,
     song_apple_url: str,
     unlock_at,
-) -> int:
-    """Menyimpan pesan baru ke MariaDB menggunakan query berparameter."""
+) -> str:
+    """Menyimpan pesan baru ke MariaDB dengan public_id unik menggunakan query berparameter."""
     conn = get_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO messages (
-                    recipient_name, content, category,
-                    song_track_id, song_title, song_artist,
-                    song_artwork, song_preview_url, song_apple_url,
-                    unlock_at, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    recipient_name,
-                    content,
-                    category,
-                    song_track_id,
-                    song_title,
-                    song_artist,
-                    sanitize_http_url(song_artwork),
-                    sanitize_http_url(song_preview_url),
-                    sanitize_http_url(song_apple_url),
-                    unlock_at,
-                    now_utc_naive(),
-                ),
-            )
-            new_id = cursor.lastrowid
-        conn.commit()
-        return int(new_id)
+            for _ in range(8):
+                public_id = generate_public_id()
+                try:
+                    cursor.execute(
+                        """
+                        INSERT INTO messages (
+                            public_id, recipient_name, content, category,
+                            song_track_id, song_title, song_artist,
+                            song_artwork, song_preview_url, song_apple_url,
+                            unlock_at, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            public_id,
+                            recipient_name,
+                            content,
+                            category,
+                            song_track_id,
+                            song_title,
+                            song_artist,
+                            sanitize_http_url(song_artwork),
+                            sanitize_http_url(song_preview_url),
+                            sanitize_http_url(song_apple_url),
+                            unlock_at,
+                            now_utc_naive(),
+                        ),
+                    )
+                    conn.commit()
+                    return public_id
+                except pymysql.IntegrityError:
+                    conn.rollback()
+                    continue
+        raise RuntimeError("Gagal membuat public_id unik untuk pesan baru.")
     finally:
         conn.close()
 

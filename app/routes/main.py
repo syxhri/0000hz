@@ -3,11 +3,14 @@
 from datetime import timedelta
 from flask import (
     Blueprint,
+    Response,
+    abort,
     flash,
     jsonify,
     redirect,
     render_template,
     request,
+    stream_with_context,
     url_for,
 )
 import requests
@@ -17,11 +20,17 @@ from app.db import (
     CATEGORY_META,
     create_message,
     get_public_message_by_id,
+    get_public_message_by_public_id,
     list_public_categories,
     list_public_messages,
 )
 from app.itunes import search_songs
-from app.security import now_utc_naive, now_wita, parse_wita_datetime_local
+from app.security import (
+    is_allowed_audio_preview_url,
+    now_utc_naive,
+    now_wita,
+    parse_wita_datetime_local,
+)
 
 main_bp = Blueprint("main", __name__)
 
@@ -40,12 +49,32 @@ def index():
         search=search,
         active_category=category,
         categories=categories,
+        initial_message=None,
+    )
+
+
+@main_bp.route("/p/<string:public_id>")
+def view_message(public_id: str):
+    """Tautan unik untuk membuka detail satu pesan secara langsung."""
+    message = get_public_message_by_public_id(public_id)
+    if not message:
+        abort(404)
+
+    categories = list_public_categories()
+    messages = list_public_messages()
+    return render_template(
+        "index.html",
+        messages=messages,
+        search="",
+        active_category="",
+        categories=categories,
+        initial_message=message,
     )
 
 
 @main_bp.route("/kirim", methods=["GET", "POST"])
 def send_message():
-    """Halaman kirim pesan anonim dengan pilihan lagu dan opsi kapsul waktu (WITA)."""
+    """Halaman kirim pesan anonim dengan pilihan lagu dan opsi jadwal buka (WITA)."""
     min_wita = (now_wita() + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M")
 
     if request.method == "GET":
@@ -181,10 +210,64 @@ def api_search_songs():
         )
 
 
-@main_bp.route("/api/messages/<int:message_id>")
-def api_get_message(message_id: int):
-    """Mengambil detail satu pesan (dipakai saat kapsul waktu selesai hitung mundur)."""
-    message = get_public_message_by_id(message_id)
+@main_bp.route("/api/audio-proxy")
+def api_audio_proxy():
+    """Proxy stream audio preview iTunes same-origin agar Web Audio API bisa membaca beat."""
+    target_url = (request.args.get("url") or "").strip()
+    if not is_allowed_audio_preview_url(target_url):
+        return jsonify({"error": "URL audio tidak diizinkan."}), 400
+
+    upstream_headers = {"User-Agent": "0000hz-audio-proxy/1.0"}
+    range_header = request.headers.get("Range")
+    if range_header:
+        upstream_headers["Range"] = range_header
+
+    try:
+        upstream = requests.get(
+            target_url,
+            headers=upstream_headers,
+            stream=True,
+            timeout=10,
+        )
+    except requests.RequestException:
+        return jsonify({"error": "Gagal memuat audio preview."}), 502
+
+    if upstream.status_code not in (200, 206):
+        upstream.close()
+        return jsonify({"error": "Audio preview tidak tersedia."}), upstream.status_code
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=16384):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    resp_headers = {
+        "Accept-Ranges": upstream.headers.get("Accept-Ranges", "bytes"),
+        "Cache-Control": "public, max-age=3600",
+    }
+    for key in ("Content-Length", "Content-Range"):
+        if key in upstream.headers:
+            resp_headers[key] = upstream.headers[key]
+
+    content_type = upstream.headers.get("Content-Type", "audio/mp4")
+    return Response(
+        stream_with_context(generate()),
+        status=upstream.status_code,
+        content_type=content_type,
+        headers=resp_headers,
+    )
+
+
+@main_bp.route("/api/messages/<string:identifier>")
+def api_get_message(identifier: str):
+    """Mengambil detail satu pesan berdasarkan public_id (atau ID numerik untuk kompatibilitas)."""
+    cleaned = (identifier or "").strip()
+    message = get_public_message_by_public_id(cleaned)
+    if not message and cleaned.isdigit():
+        message = get_public_message_by_id(int(cleaned))
     if not message:
         return jsonify({"error": "Pesan tidak ditemukan."}), 404
     return jsonify({"message": message})

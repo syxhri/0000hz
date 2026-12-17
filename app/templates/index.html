@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}00.00 Hz — {{ app_tagline }}{% endblock %}
+{% block title %}{% if initial_message %}Untuk {{ initial_message.recipient_name }} — 00.00 Hz{% else %}00.00 Hz — {{ app_tagline }}{% endif %}{% endblock %}
 
 {% block content %}
 <!-- Hero terbuka dengan kanvas gelombang frekuensi live -->
@@ -220,4 +220,7 @@
         </div>
     </div>
 </div>
+{% if initial_message %}
+    <script type="application/json" id="initial-message-payload">{{ initial_message | tojson }}</script>
+{% endif %}
 {% endblock %}
