@@ -27,7 +27,7 @@ def create_app() -> Flask:
     def inject_globals():
         return {
             "app_name": "00.00 Hz",
-            "app_tagline": "frekuensi untuk yang tak sempat terucap",
+            "app_tagline": "arsip pesan anonim & musik",
             "current_wita_time": now_wita().strftime("%H:%M WITA"),
         }
 
@@ -45,7 +45,7 @@ def create_app() -> Flask:
                 "error.html",
                 code=400,
                 title="Sesi Formulir Kedaluwarsa",
-                message="Token keamanan (CSRF) tidak valid atau sudah kedaluwarsa. Silakan muat ulang halaman dan coba lagi.",
+                message="Token keamanan (CSRF) tidak valid atau sudah kedaluwarsa. Muat ulang halaman dan coba lagi.",
             ),
             400,
         )
@@ -56,8 +56,8 @@ def create_app() -> Flask:
             render_template(
                 "error.html",
                 code=404,
-                title="Frekuensi Tidak Ditemukan",
-                message="Gelombang yang kamu cari tidak mengudara di 00.00 Hz.",
+                title="Halaman Tidak Ditemukan",
+                message="Halaman atau pesan yang kamu cari tidak tersedia.",
             ),
             404,
         )
@@ -68,8 +68,8 @@ def create_app() -> Flask:
             render_template(
                 "error.html",
                 code=500,
-                title="Gangguan Sinyal",
-                message="Terjadi kesalahan pada pemancar. Silakan coba beberapa saat lagi.",
+                title="Terjadi Kesalahan",
+                message="Server sedang mengalami kendala. Coba beberapa saat lagi.",
             ),
             500,
         )

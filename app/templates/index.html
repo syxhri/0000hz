@@ -1,49 +1,51 @@
 {% extends "base.html" %}
 
-{% block title %}00.00 Hz — frekuensi untuk yang tak sempat terucap{% endblock %}
+{% block title %}00.00 Hz — {{ app_tagline }}{% endblock %}
 
 {% block content %}
-<!-- Hero terbuka (tanpa kotak card) dengan kanvas gelombang frekuensi live -->
+<!-- Hero terbuka dengan kanvas gelombang frekuensi live -->
 <section class="hero-stage">
-    <div class="hero-top-meta mono-text">
-        <span class="on-air-indicator"><span class="live-dot" aria-hidden="true"></span>ON AIR</span>
-        <span>SIARAN TENGAH MALAM · ANONIM</span>
+    <div class="hero-top-meta mono-text hero-stagger" style="--stagger: 0">
+        <span class="on-air-indicator"><span class="live-dot" aria-hidden="true"></span>LIVE</span>
+        <span>PESAN ANONIM · PUBLIK</span>
         <span class="hero-clock" id="live-wita-clock">{{ current_wita_time }}</span>
     </div>
 
     <div class="hero-main">
-        <h1 class="hero-title">
-            <span class="hero-freq" id="hero-freq-display">00.00 <span class="hero-hz">Hz</span></span>
+        <h1 class="hero-title hero-stagger" style="--stagger: 1">
+            <span class="hero-freq" id="hero-freq-display" data-target-freq="00.00">
+                <span class="freq-digits">00.00</span> <span class="hero-hz">Hz</span>
+            </span>
             <span class="hero-tagline">{{ app_tagline }}</span>
         </h1>
 
-        <p class="hero-desc">
-            Titipkan kalimat yang tertahan di ujung lidah, iringi dengan satu lagu, atau kunci sebagai kapsul waktu.
+        <p class="hero-desc hero-stagger" style="--stagger: 2">
+            Tulis pesan anonim untuk seseorang, sertakan satu lagu, atau jadwalkan waktu bukanya.
         </p>
 
-        <div class="hero-actions">
+        <div class="hero-actions hero-stagger" style="--stagger: 3">
             <a href="{{ url_for('main.send_message') }}" class="btn-primary">
-                Rekam Pesan Baru
+                Tulis Pesan
             </a>
-            <a href="#daftar-pita" class="btn-ghost mono-text">
-                Dengarkan Siaran ↓
+            <a href="#daftar-pesan" class="btn-ghost mono-text">
+                Lihat Pesan ↓
             </a>
         </div>
     </div>
 
-    <!-- Kanvas Osiloskop Frekuensi Live -->
-    <div class="wave-visualizer" aria-hidden="true">
+    <!-- Kanvas Osiloskop Frekuensi Live Interaktif -->
+    <div class="wave-visualizer hero-stagger" style="--stagger: 4" aria-hidden="true">
         <canvas id="hz-canvas" class="hz-canvas"></canvas>
         <div class="wave-caption mono-text">
-            <span>CH 00.00</span>
-            <span id="wave-state-label">STANDBY · FREKUENSI TERBUKA</span>
-            <span>STEREO</span>
+            <span>00.00 HZ</span>
+            <span id="wave-state-label">IDLE · MENUNGGU AUDIO</span>
+            <span id="wave-audio-state">AUDIO</span>
         </div>
     </div>
 </section>
 
-<!-- Baris Pencarian & Filter Kategori (flat hairline, bukan card) -->
-<section class="tuner-strip" id="daftar-pita" aria-label="Pencarian dan filter pesan">
+<!-- Baris Pencarian & Filter Kategori -->
+<section class="tuner-strip reveal-item" id="daftar-pesan" aria-label="Pencarian dan filter pesan">
     <form method="get" action="{{ url_for('main.index') }}" class="search-form" id="search-recipient-form">
         <label for="search-recipient-input" class="sr-only">Cari nama penerima</label>
         <div class="search-line">
@@ -79,12 +81,12 @@
     </div>
 </section>
 
-<!-- Daftar Kartu Kaset -->
+<!-- Daftar Kartu Pesan -->
 <section class="cassette-feed" aria-label="Daftar pesan terbaru">
     {% if search or active_category %}
-        <div class="feed-status mono-text">
+        <div class="feed-status mono-text reveal-item">
             <span>
-                {{ messages | length }} PITA DITEMUKAN
+                {{ messages | length }} PESAN
                 {% if search %} · "{{ search }}"{% endif %}
                 {% if active_category %} · {{ (categories[active_category].label if active_category in categories else active_category) | upper }}{% endif %}
             </span>
@@ -99,18 +101,123 @@
             {% endfor %}
         </div>
     {% else %}
-        <div class="empty-state">
-            <p class="empty-freq mono-text">---.-- Hz</p>
-            <h2>Belum ada sinyal di frekuensi ini</h2>
+        <div class="empty-state reveal-item">
+            <p class="empty-freq mono-text">00.00 Hz</p>
+            <h2>Belum ada pesan</h2>
             <p>
                 {% if search or active_category %}
                     Tidak ada pesan yang cocok dengan pencarianmu. Coba kata kunci atau kategori lain.
                 {% else %}
-                    Jadilah yang pertama menitipkan pesan yang tak sempat terucap.
+                    Belum ada pesan yang masuk. Mulai dengan menulis pesan pertama.
                 {% endif %}
             </p>
-            <a href="{{ url_for('main.send_message') }}" class="btn-primary">Kirim Pesan Pertama</a>
+            <a href="{{ url_for('main.send_message') }}" class="btn-primary">Tulis Pesan</a>
         </div>
     {% endif %}
 </section>
+{% endblock %}
+
+{% block modals %}
+<!-- Modal Detail Pesan -->
+<div class="detail-modal" id="message-detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-recipient-name" aria-hidden="true">
+    <div class="detail-backdrop" data-close-modal="true"></div>
+    <div class="detail-dialog" id="detail-dialog">
+        <div class="detail-head mono-text">
+            <div class="detail-head-meta">
+                <span id="detail-code">#000 · CH-00</span>
+                <span class="capsule-tag is-hidden" id="detail-capsule-tag">TERJADWAL</span>
+                <span class="category-stamp" id="detail-category-stamp">KATEGORI</span>
+            </div>
+            <button type="button" class="detail-close-btn" id="detail-close-btn" aria-label="Tutup detail pesan">
+                <span class="mono-text detail-esc-hint">ESC</span>
+                <span aria-hidden="true">×</span>
+            </button>
+        </div>
+
+        <div class="detail-deck-strip">
+            <div class="recipient-block">
+                <span class="label-prefix mono-text">UNTUK</span>
+                <h2 class="detail-recipient" id="detail-recipient-name"></h2>
+            </div>
+
+            <div class="detail-reels" id="detail-reels" aria-hidden="true">
+                <span class="cassette-reel cassette-reel-lg"><span class="reel-hub"></span></span>
+                <span class="tape-span tape-span-lg"></span>
+                <span class="cassette-reel cassette-reel-lg"><span class="reel-hub"></span></span>
+            </div>
+        </div>
+
+        <!-- Konten saat pesan terbuka -->
+        <div class="detail-unlocked-wrap" id="detail-unlocked-wrap">
+            <div class="detail-message-wrap">
+                <p class="detail-message-text" id="detail-message-text"></p>
+            </div>
+
+            <div class="detail-player" id="detail-player">
+                <div class="detail-song-top">
+                    <div class="detail-cover-wrap" id="detail-cover-wrap">
+                        <img src="" alt="" class="detail-song-cover is-hidden" id="detail-song-cover">
+                        <div class="detail-song-cover song-cover-fallback" id="detail-song-fallback" aria-hidden="true">
+                            <span class="vinyl-dot"></span>
+                        </div>
+                    </div>
+
+                    <div class="detail-song-meta">
+                        <p class="detail-song-title" id="detail-song-title"></p>
+                        <p class="detail-song-artist" id="detail-song-artist"></p>
+                        <div class="detail-wave-mini" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="preview-btn preview-btn-lg mono-text is-hidden" id="detail-preview-btn">
+                        <span class="preview-icon" aria-hidden="true">▶</span>
+                        <span class="preview-label">Putar</span>
+                    </button>
+                </div>
+
+                <div class="detail-scrubber is-hidden" id="detail-scrubber">
+                    <div class="preview-progress-track preview-progress-seekable" id="detail-progress-track" role="slider" aria-label="Posisi audio" tabindex="0">
+                        <div class="preview-progress-bar" id="detail-progress-bar"></div>
+                    </div>
+                    <div class="detail-time-row mono-text">
+                        <span id="detail-time-current">0:00</span>
+                        <span id="detail-time-total">0:30</span>
+                    </div>
+                </div>
+
+                <div class="detail-music-links" id="detail-music-links"></div>
+            </div>
+        </div>
+
+        <!-- Konten saat pesan terjadwal masih terkunci -->
+        <div class="detail-locked-wrap is-hidden" id="detail-locked-wrap">
+            <div class="locked-meta">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                </svg>
+                <span class="locked-heading">Pesan ini masih terjadwal</span>
+            </div>
+            <p class="locked-date mono-text" id="detail-locked-date"></p>
+            <div class="countdown-row countdown-row-lg mono-text" id="detail-countdown-row">
+                <div class="cd-unit"><span class="cd-val" data-cd="days">--</span><span class="cd-lbl">Hari</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="hours">--</span><span class="cd-lbl">Jam</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="minutes">--</span><span class="cd-lbl">Mnt</span></div>
+                <span class="cd-sep">:</span>
+                <div class="cd-unit"><span class="cd-val" data-cd="seconds">--</span><span class="cd-lbl">Dtk</span></div>
+            </div>
+            <p class="detail-locked-note">Isi pesan dan lagunya akan muncul otomatis begitu hitung mundur selesai.</p>
+        </div>
+
+        <div class="detail-foot mono-text">
+            <span id="detail-created-at"></span>
+            <button type="button" class="btn-copy-link mono-text" id="detail-copy-link-btn">
+                Salin Tautan
+            </button>
+        </div>
+    </div>
+</div>
 {% endblock %}

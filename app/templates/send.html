@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}Kirim Pesan — 00.00 Hz{% endblock %}
+{% block title %}Tulis Pesan — 00.00 Hz{% endblock %}
 
 {% block content %}
-<section class="page-intro">
-    <p class="mono-text intro-kicker">REKAM PITA BARU · TANPA LOGIN</p>
-    <h1 class="page-title">Kirim Pesan Anonim</h1>
+<section class="page-intro reveal-item">
+    <p class="mono-text intro-kicker">PESAN BARU · ANONIM</p>
+    <h1 class="page-title">Tulis Pesan</h1>
     <p class="page-subtitle">
-        Tuliskan pesan untuk seseorang dan pilih satu lagu pengiring. Identitas pengirim tidak pernah diminta.
+        Tulis pesan untuk seseorang dan sertakan satu lagu. Tanpa login, tanpa identitas pengirim.
     </p>
 </section>
 
@@ -15,7 +15,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <!-- Bagian 1 -->
-    <div class="form-section">
+    <div class="form-section reveal-item">
         <div class="section-head mono-text">01 / ISI PESAN</div>
 
         <div class="field-group">
@@ -60,15 +60,17 @@
             </div>
 
             <div id="custom-category-wrap"
-                 class="custom-category-wrap {% if form_data.get('category') != '__custom__' %}is-hidden{% endif %}">
-                <label for="custom_category" class="sr-only">Tulis kategori custom</label>
-                <input type="text"
-                       id="custom_category"
-                       name="custom_category"
-                       value="{{ form_data.get('custom_category', '') }}"
-                       placeholder="Tulis kategori sendiri (mis. Penyesalan, Nostalgia, Harapan)..."
-                       maxlength="30">
-                <p class="field-hint">Maksimal 30 karakter. Kategori custom akan otomatis muncul di filter beranda.</p>
+                 class="custom-category-wrap collapsible-panel {% if form_data.get('category') == '__custom__' %}is-open{% endif %}">
+                <div class="collapsible-inner">
+                    <label for="custom_category" class="sr-only">Tulis kategori custom</label>
+                    <input type="text"
+                           id="custom_category"
+                           name="custom_category"
+                           value="{{ form_data.get('custom_category', '') }}"
+                           placeholder="Tulis kategori sendiri (mis. Nostalgia, Harapan)..."
+                           maxlength="30">
+                    <p class="field-hint">Maksimal 30 karakter. Kategori custom akan otomatis muncul di filter beranda.</p>
+                </div>
             </div>
         </div>
 
@@ -81,14 +83,14 @@
                       name="content"
                       rows="5"
                       maxlength="500"
-                      placeholder="Tuliskan hal yang tak sempat kamu ucapkan..."
+                      placeholder="Tulis pesanmu di sini..."
                       required>{{ form_data.get('content', '') }}</textarea>
         </div>
     </div>
 
     <!-- Bagian 2 -->
-    <div class="form-section">
-        <div class="section-head mono-text">02 / LAGU PENGIRING</div>
+    <div class="form-section reveal-item">
+        <div class="section-head mono-text">02 / PILIH LAGU</div>
 
         <div class="field-group">
             <label for="song-search-input">Cari Lagu <span class="req">*</span></label>
@@ -99,10 +101,10 @@
                 </svg>
                 <input type="search"
                        id="song-search-input"
-                       placeholder="Ketik judul lagu atau nama artis (mis. Bertaut Nadin)..."
+                       placeholder="Ketik judul lagu atau nama artis..."
                        autocomplete="off">
             </div>
-            <p class="field-hint">Pencarian otomatis lewat katalog iTunes Indonesia dengan preview 30 detik.</p>
+            <p class="field-hint">Pencarian otomatis lewat katalog iTunes dengan preview 30 detik.</p>
         </div>
 
         <input type="hidden" name="song_track_id" id="song_track_id" value="{{ form_data.get('song_track_id', '') }}">
@@ -135,8 +137,8 @@
     </div>
 
     <!-- Bagian 3 -->
-    <div class="form-section">
-        <div class="section-head mono-text">03 / KAPSUL WAKTU (OPSIONAL)</div>
+    <div class="form-section reveal-item">
+        <div class="section-head mono-text">03 / JADWAL BUKA (OPSIONAL)</div>
 
         <label class="capsule-toggle">
             <input type="checkbox"
@@ -145,31 +147,33 @@
                    {% if form_data.get('enable_capsule') %}checked{% endif %}>
             <span class="toggle-switch" aria-hidden="true"></span>
             <span class="toggle-copy">
-                <strong>Kunci pesan sebagai kapsul waktu</strong>
-                <span>Isi pesan dan lagunya disembunyikan sampai tanggal dan jam (WITA) yang kamu tentukan.</span>
+                <strong>Jadwalkan waktu buka pesan</strong>
+                <span>Isi pesan dan lagunya disembunyikan sampai tanggal dan jam (WITA) yang ditentukan.</span>
             </span>
         </label>
 
         <div id="capsule-time-fields"
-             class="capsule-time-fields {% if not form_data.get('enable_capsule') %}is-hidden{% endif %}">
-            <div class="field-group">
-                <label for="unlock_at">Waktu Buka (Zona WITA / UTC+8)</label>
-                <input type="datetime-local"
-                       id="unlock_at"
-                       name="unlock_at"
-                       min="{{ min_wita }}"
-                       value="{{ form_data.get('unlock_at', '') }}">
-                <p class="field-hint">
-                    Waktu server WITA saat ini: <strong class="mono-text">{{ current_wita_time }}</strong>.
-                </p>
+             class="capsule-time-fields collapsible-panel {% if form_data.get('enable_capsule') %}is-open{% endif %}">
+            <div class="collapsible-inner">
+                <div class="field-group">
+                    <label for="unlock_at">Waktu Buka (Zona WITA / UTC+8)</label>
+                    <input type="datetime-local"
+                           id="unlock_at"
+                           name="unlock_at"
+                           min="{{ min_wita }}"
+                           value="{{ form_data.get('unlock_at', '') }}">
+                    <p class="field-hint">
+                        Waktu server WITA saat ini: <strong class="mono-text">{{ current_wita_time }}</strong>.
+                    </p>
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="form-actions">
+    <div class="form-actions reveal-item">
         <a href="{{ url_for('main.index') }}" class="btn-ghost">Batal</a>
         <button type="submit" class="btn-primary" id="submit-message-btn">
-            Pancarkan Pesan
+            Kirim Pesan
         </button>
     </div>
 </form>

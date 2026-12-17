@@ -48,12 +48,89 @@ body {
     font-family: var(--font-sans);
     color: var(--white);
     background-color: var(--bg);
-    background-image:
-        radial-gradient(ellipse 75% 40% at 50% -5%, rgba(255, 255, 255, 0.06), transparent 70%);
     line-height: 1.6;
+    overflow-x: hidden;
 }
 
-/* Tekstur scanline radio yang sangat halus */
+body.modal-open {
+    overflow: hidden;
+}
+
+/* Lapisan atmosfer monokrom hidup */
+.ambient-stage {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+}
+
+.ambient-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: 0.065;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, transparent 70%);
+    will-change: transform, opacity;
+    transition: opacity 0.8s ease;
+}
+
+.ambient-orb.orb-1 {
+    width: 560px;
+    height: 420px;
+    top: -160px;
+    left: 18%;
+    animation: orbFloatOne 18s ease-in-out infinite alternate;
+}
+
+.ambient-orb.orb-2 {
+    width: 480px;
+    height: 480px;
+    bottom: -180px;
+    right: 8%;
+    opacity: 0.045;
+    animation: orbFloatTwo 24s ease-in-out infinite alternate;
+}
+
+.ambient-orb.orb-3 {
+    width: 360px;
+    height: 360px;
+    top: 38%;
+    left: -120px;
+    opacity: 0.04;
+    animation: orbFloatThree 21s ease-in-out infinite alternate;
+}
+
+body[data-audio-state="playing"] .ambient-orb {
+    opacity: 0.11;
+}
+
+.ambient-spotlight {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.055) 0%, transparent 66%);
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    will-change: transform;
+}
+
+.ambient-spotlight.is-active {
+    opacity: 1;
+}
+
+.ambient-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.032;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.85) 0.5px, transparent 0.5px);
+    background-size: 4px 4px;
+}
+
+/* Tekstur scanline sangat halus */
 body::after {
     content: "";
     position: fixed;
@@ -62,11 +139,18 @@ body::after {
     z-index: 90;
     background: repeating-linear-gradient(
         to bottom,
-        rgba(255, 255, 255, 0.012) 0px,
-        rgba(255, 255, 255, 0.012) 1px,
+        rgba(255, 255, 255, 0.011) 0px,
+        rgba(255, 255, 255, 0.011) 1px,
         transparent 1px,
         transparent 4px
     );
+}
+
+.radio-header,
+.main-content,
+.radio-footer {
+    position: relative;
+    z-index: 1;
 }
 
 a {
@@ -174,8 +258,20 @@ select {
     width: 2px;
     border-radius: 99px;
     background: var(--white);
-    opacity: 0.8;
-    animation: eqDance 1.15s ease-in-out infinite;
+    opacity: 0.72;
+    transform-origin: bottom;
+    animation: eqDance 1.35s ease-in-out infinite;
+    transition: opacity 0.25s ease;
+}
+
+body[data-audio-state="playing"] .eq-bars span {
+    opacity: 1;
+    animation-duration: 0.65s;
+}
+
+body[data-audio-state="paused"] .eq-bars span {
+    animation-play-state: paused;
+    opacity: 0.4;
 }
 
 .eq-bars span:nth-child(1) { height: 40%; animation-delay: 0s; }
@@ -191,6 +287,7 @@ select {
 }
 
 .nav-link {
+    position: relative;
     padding: 0.42rem 0.7rem;
     font-size: 0.86rem;
     font-weight: 500;
@@ -198,25 +295,64 @@ select {
     transition: color 0.2s ease;
 }
 
+.nav-link::after {
+    content: "";
+    position: absolute;
+    left: 0.7rem;
+    right: 0.7rem;
+    bottom: 0.15rem;
+    height: 1px;
+    background: var(--white-pure);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .nav-link:hover,
 .nav-link.is-active {
     color: var(--white-pure);
 }
 
+.nav-link:hover::after,
+.nav-link.is-active::after {
+    transform: scaleX(1);
+}
+
 .nav-cta {
-    padding: 0.46rem 0.9rem;
+    position: relative;
+    overflow: hidden;
+    padding: 0.46rem 0.95rem;
     border-radius: 999px;
     font-size: 0.84rem;
     font-weight: 600;
     background: var(--white-pure);
     color: #050505;
-    transition: transform 0.16s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, box-shadow 0.25s ease;
+}
+
+.nav-cta::before,
+.btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, rgba(0, 0, 0, 0.12) 50%, transparent 75%);
+    transform: translateX(-130%);
+    transition: transform 0.55s ease;
+}
+
+.nav-cta:hover::before,
+.btn-primary:hover::before {
+    transform: translateX(130%);
 }
 
 .nav-cta:hover {
-    opacity: 0.92;
-    box-shadow: 0 0 18px rgba(255, 255, 255, 0.22);
-    transform: translateY(-1px);
+    opacity: 0.95;
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.26);
+    transform: translateY(-1.5px);
+}
+
+.nav-cta:active {
+    transform: scale(0.97);
 }
 
 /* Skala dial frekuensi */
@@ -246,7 +382,7 @@ select {
 .dial-lock {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.55rem;
     color: var(--white-pure);
     font-weight: 700;
     text-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
@@ -256,8 +392,8 @@ select {
     width: 1.5px;
     height: 11px;
     background: var(--white-pure);
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
-    animation: needleDrift 4s ease-in-out infinite;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ==========================================================================
@@ -287,6 +423,7 @@ select {
     border-left: 2px solid var(--white-pure);
     background: var(--white-soft);
     color: var(--white);
+    animation: flashSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .flash-error {
@@ -301,20 +438,27 @@ select {
     line-height: 1;
     cursor: pointer;
     color: var(--silver);
+    transition: color 0.18s ease, transform 0.18s ease;
 }
 
 .flash-close:hover {
     color: var(--white-pure);
+    transform: rotate(90deg);
 }
 
 /* ==========================================================================
-   Hero Terbuka (Tanpa Card) + Kanvas Gelombang Hz
+   Hero Terbuka + Kanvas Gelombang Hz Interaktif
    ========================================================================== */
 
 .hero-stage {
     padding: 0.75rem 0 2.4rem;
     border-bottom: 1px solid var(--line);
     margin-bottom: 1.75rem;
+}
+
+.hero-stagger {
+    animation: heroEntrance 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--stagger, 0) * 90ms);
 }
 
 .hero-top-meta {
@@ -343,11 +487,12 @@ select {
     border-radius: 50%;
     background: var(--white-pure);
     box-shadow: 0 0 10px rgba(255, 255, 255, 0.95);
-    animation: signalPulse 1.5s ease-in-out infinite;
+    animation: signalPulse 1.6s ease-in-out infinite;
 }
 
 .hero-clock {
     color: var(--silver);
+    font-variant-numeric: tabular-nums;
 }
 
 .hero-main {
@@ -370,8 +515,13 @@ select {
     line-height: 0.96;
     letter-spacing: -0.02em;
     color: var(--white-pure);
+    font-variant-numeric: tabular-nums;
     text-shadow: 0 0 36px rgba(255, 255, 255, 0.25);
     animation: freqBreathe 4s ease-in-out infinite;
+}
+
+.hero-freq.is-locked-in {
+    animation: freqLockFlash 0.55s ease-out, freqBreathe 4s ease-in-out 0.55s infinite;
 }
 
 .hero-hz {
@@ -409,13 +559,19 @@ select {
     margin-top: 2rem;
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
-    padding: 0.5rem 0;
+    padding: 0.6rem 0;
+    transition: border-color 0.35s ease;
+}
+
+body[data-audio-state="playing"] .wave-visualizer {
+    border-color: rgba(255, 255, 255, 0.24);
 }
 
 .hz-canvas {
     display: block;
     width: 100%;
-    height: 82px;
+    height: 96px;
+    cursor: crosshair;
 }
 
 .wave-caption {
@@ -429,6 +585,11 @@ select {
     color: var(--ash);
 }
 
+body[data-audio-state="playing"] #wave-state-label,
+body[data-audio-state="playing"] #wave-audio-state {
+    color: var(--white-pure);
+}
+
 /* ==========================================================================
    Tombol Monokrom
    ========================================================================== */
@@ -436,6 +597,8 @@ select {
 .btn-primary,
 .btn-ghost,
 .btn-danger {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -446,7 +609,11 @@ select {
     font-weight: 600;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.22s ease,
+                border-color 0.22s ease,
+                color 0.22s ease,
+                box-shadow 0.25s ease;
 }
 
 .btn-primary {
@@ -455,8 +622,14 @@ select {
 }
 
 .btn-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 0 22px rgba(255, 255, 255, 0.22);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 26px rgba(255, 255, 255, 0.22);
+}
+
+.btn-primary:active,
+.btn-ghost:active,
+.btn-danger:active {
+    transform: scale(0.97);
 }
 
 .btn-ghost {
@@ -468,6 +641,7 @@ select {
 .btn-ghost:hover {
     border-color: var(--white-pure);
     background: var(--white-soft);
+    transform: translateY(-1.5px);
 }
 
 .btn-danger {
@@ -576,19 +750,10 @@ select {
     font-size: 0.86rem;
     font-weight: 500;
     color: var(--ash);
-    transition: color 0.2s ease;
+    transition: color 0.22s ease;
 }
 
-.filter-tab:hover {
-    color: var(--white);
-}
-
-.filter-tab.is-active {
-    color: var(--white-pure);
-    font-weight: 600;
-}
-
-.filter-tab.is-active::after {
+.filter-tab::after {
     content: "";
     position: absolute;
     left: 0;
@@ -597,6 +762,26 @@ select {
     height: 1.5px;
     background: var(--white-pure);
     box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.filter-tab:hover {
+    color: var(--white);
+}
+
+.filter-tab:hover::after {
+    transform: scaleX(0.45);
+}
+
+.filter-tab.is-active {
+    color: var(--white-pure);
+    font-weight: 600;
+}
+
+.filter-tab.is-active::after {
+    transform: scaleX(1);
 }
 
 .feed-status {
@@ -617,7 +802,24 @@ select {
 }
 
 /* ==========================================================================
-   Grid & Kartu Kaset Minimalis B&W (Satu-satunya elemen berbentuk card)
+   Scroll Reveal System
+   ========================================================================== */
+
+.reveal-item {
+    opacity: 0;
+    transform: translateY(22px) scale(0.985);
+    transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal-item.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+/* ==========================================================================
+   Grid & Kartu Kaset Minimalis B&W (Klik untuk Detail)
    ========================================================================== */
 
 .cassette-grid {
@@ -628,33 +830,63 @@ select {
 
 .cassette-card {
     position: relative;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.95rem;
     padding: 1.25rem;
     border-radius: 12px;
     background: linear-gradient(180deg, #101012 0%, #09090a 100%);
     border: 1px solid var(--line);
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-                border-color 0.25s ease,
-                box-shadow 0.25s ease;
-    animation: cardReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    cursor: pointer;
+    outline: none;
+    transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.28s ease,
+                box-shadow 0.32s ease,
+                opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.cassette-card:nth-child(2) { animation-delay: 0.05s; }
-.cassette-card:nth-child(3) { animation-delay: 0.1s; }
-.cassette-card:nth-child(4) { animation-delay: 0.15s; }
-.cassette-card:nth-child(5) { animation-delay: 0.2s; }
+.card-spotlight {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+        280px circle at var(--card-x, 50%) var(--card-y, 50%),
+        rgba(255, 255, 255, 0.085),
+        transparent 68%
+    );
+    transition: opacity 0.35s ease;
+    z-index: 0;
+}
 
-.cassette-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--line-strong);
-    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.65);
+.cassette-card > *:not(.card-spotlight) {
+    position: relative;
+    z-index: 1;
+}
+
+.cassette-card:hover .card-spotlight {
+    opacity: 1;
+}
+
+.cassette-card:hover,
+.cassette-card:focus-visible {
+    transform: translateY(-5px);
+    border-color: rgba(255, 255, 255, 0.32);
+    box-shadow: 0 22px 44px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.cassette-card:active {
+    transform: translateY(-2px) scale(0.992);
 }
 
 .cassette-card.is-playing {
-    border-color: rgba(255, 255, 255, 0.55);
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7), 0 0 26px rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.58);
+    animation: cardPlayingGlow 2.8s ease-in-out infinite;
+}
+
+.cassette-card.is-paused {
+    border-color: rgba(255, 255, 255, 0.28);
 }
 
 .cassette-head {
@@ -726,6 +958,11 @@ select {
     border: 1px solid rgba(255, 255, 255, 0.1);
     background: #050505;
     flex-shrink: 0;
+    transition: border-color 0.25s ease;
+}
+
+.cassette-card:hover .mini-reels {
+    border-color: rgba(255, 255, 255, 0.22);
 }
 
 .cassette-reel {
@@ -741,6 +978,12 @@ select {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    transition: border-color 0.25s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cassette-card:hover:not(.is-playing):not(.is-paused) .cassette-reel {
+    transform: rotate(45deg);
+    border-color: #888888;
 }
 
 .reel-hub {
@@ -755,16 +998,31 @@ select {
     width: 24px;
     height: 1.5px;
     background: rgba(255, 255, 255, 0.2);
+    position: relative;
+    overflow: hidden;
+    transition: background 0.25s ease, box-shadow 0.25s ease;
 }
 
-.cassette-card.is-playing .cassette-reel {
+.cassette-card.is-playing .cassette-reel,
+.detail-dialog.is-playing .cassette-reel {
     border-color: var(--white-pure);
     animation: reelSpin 2s linear infinite;
+    animation-play-state: running;
 }
 
-.cassette-card.is-playing .tape-span {
-    background: var(--white-pure);
+.cassette-card.is-paused .cassette-reel,
+.detail-dialog.is-paused .cassette-reel {
+    border-color: var(--silver);
+    animation: reelSpin 2s linear infinite;
+    animation-play-state: paused;
+}
+
+.cassette-card.is-playing .tape-span,
+.detail-dialog.is-playing .tape-span {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.3), #ffffff, rgba(255, 255, 255, 0.3));
+    background-size: 200% 100%;
     box-shadow: 0 0 8px var(--white-glow);
+    animation: tapeFlow 1.2s linear infinite;
 }
 
 /* Isi Pesan */
@@ -775,19 +1033,26 @@ select {
 .message-text {
     margin: 0;
     font-family: var(--font-serif);
-    font-size: 1rem;
-    line-height: 1.75;
+    font-size: 0.98rem;
+    line-height: 1.72;
     color: #e4e4e4;
     white-space: pre-line;
     word-break: break-word;
 }
 
-/* Lagu Pengiring (flat hairline divider, tanpa kotak nested) */
+.message-text-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Lagu Ringkas di Kartu Beranda */
 .song-strip {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding-top: 0.9rem;
+    gap: 0.55rem;
+    padding-top: 0.85rem;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -798,13 +1063,13 @@ select {
 }
 
 .song-cover {
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
     border-radius: 6px;
     object-fit: cover;
     flex-shrink: 0;
     border: 1px solid var(--line);
-    transition: filter 0.3s ease;
+    transition: filter 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cassette-card .song-cover {
@@ -812,8 +1077,10 @@ select {
 }
 
 .cassette-card:hover .song-cover,
-.cassette-card.is-playing .song-cover {
+.cassette-card.is-playing .song-cover,
+.cassette-card.is-paused .song-cover {
     filter: grayscale(0%) contrast(1.02);
+    transform: scale(1.05);
 }
 
 .song-cover-fallback {
@@ -838,7 +1105,7 @@ select {
 
 .song-title {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 600;
     color: var(--white-pure);
     white-space: nowrap;
@@ -848,7 +1115,7 @@ select {
 
 .song-artist {
     margin: 0.1rem 0 0;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     color: var(--silver);
     white-space: nowrap;
     overflow: hidden;
@@ -859,7 +1126,7 @@ select {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.38rem 0.72rem;
+    padding: 0.38rem 0.74rem;
     border-radius: 999px;
     border: 1px solid var(--line-strong);
     background: transparent;
@@ -868,52 +1135,61 @@ select {
     font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
-    transition: all 0.18s ease;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.2s ease,
+                border-color 0.2s ease,
+                color 0.2s ease,
+                box-shadow 0.2s ease;
 }
 
 .preview-btn:hover {
     border-color: var(--white-pure);
     background: var(--white-soft);
+    transform: scale(1.04);
+}
+
+.preview-btn:active {
+    transform: scale(0.95);
 }
 
 .preview-btn.is-active {
     background: var(--white-pure);
     border-color: var(--white-pure);
     color: #050505;
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.28);
+}
+
+.preview-btn.is-paused {
+    border-color: var(--white-pure);
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--white-pure);
 }
 
 .preview-progress-track {
     width: 100%;
-    height: 2px;
+    height: 3px;
+    border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
+    cursor: pointer;
+    transition: height 0.18s ease, background 0.18s ease;
+}
+
+.preview-progress-track:hover {
+    height: 5px;
+    background: rgba(255, 255, 255, 0.15);
 }
 
 .preview-progress-bar {
     width: 0%;
     height: 100%;
+    border-radius: 999px;
     background: var(--white-pure);
-    transition: width 0.15s linear;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+    transition: width 0.12s linear;
 }
 
-.music-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.9rem;
-}
-
-.platform-btn {
-    font-size: 0.76rem;
-    font-weight: 500;
-    color: var(--ash);
-    transition: color 0.18s ease;
-}
-
-.platform-btn:hover {
-    color: var(--white-pure);
-}
-
-/* Kapsul Waktu Terkunci */
+/* Pesan Terjadwal Terkunci */
 .cassette-card.is-locked {
     border-style: dashed;
     border-color: rgba(255, 255, 255, 0.22);
@@ -924,8 +1200,8 @@ select {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 0.55rem;
-    padding: 0.75rem 0;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
 }
 
 .locked-meta {
@@ -936,13 +1212,13 @@ select {
 }
 
 .locked-heading {
-    font-size: 0.95rem;
+    font-size: 0.94rem;
     font-weight: 600;
 }
 
 .locked-date {
     margin: 0;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     letter-spacing: 0.1em;
     color: var(--silver);
 }
@@ -951,7 +1227,7 @@ select {
     display: inline-flex;
     align-items: baseline;
     gap: 0.45rem;
-    margin-top: 0.35rem;
+    margin-top: 0.25rem;
 }
 
 .cd-unit {
@@ -961,11 +1237,17 @@ select {
 }
 
 .cd-val {
-    font-size: 1.45rem;
+    font-size: 1.4rem;
     font-weight: 700;
     line-height: 1.05;
     color: var(--white-pure);
+    font-variant-numeric: tabular-nums;
     text-shadow: 0 0 14px rgba(255, 255, 255, 0.3);
+    display: inline-block;
+}
+
+.cd-val.tick-pop {
+    animation: tickPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cd-lbl {
@@ -983,9 +1265,33 @@ select {
 
 .cassette-foot {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
     font-size: 0.68rem;
     color: var(--ash);
+    padding-top: 0.2rem;
+}
+
+.card-detail-cue {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--silver);
+    transition: color 0.2s ease;
+}
+
+.cue-arrow {
+    display: inline-block;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cassette-card:hover .card-detail-cue {
+    color: var(--white-pure);
+}
+
+.cassette-card:hover .cue-arrow {
+    transform: translateX(4px);
 }
 
 /* ==========================================================================
@@ -1484,27 +1790,490 @@ select {
 }
 
 /* ==========================================================================
-   Animasi Halus
+   Modal Detail Pesan (Monokrom Kaset)
    ========================================================================== */
+
+.detail-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.detail-modal.is-open {
+    visibility: visible;
+    pointer-events: auto;
+    opacity: 1;
+}
+
+.detail-modal.is-closing {
+    visibility: visible;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.detail-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 2, 3, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.detail-dialog {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 600px;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    padding: 1.5rem;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #131316 0%, #09090b 100%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    transform: translateY(24px) scale(0.94);
+    opacity: 0;
+    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.28s ease,
+                border-color 0.3s ease,
+                box-shadow 0.3s ease;
+}
+
+.detail-modal.is-open .detail-dialog {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+}
+
+.detail-modal.is-closing .detail-dialog {
+    transform: translateY(16px) scale(0.96);
+    opacity: 0;
+}
+
+.detail-dialog.is-playing {
+    border-color: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), 0 0 36px rgba(255, 255, 255, 0.09);
+}
+
+.detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    color: var(--ash);
+}
+
+.detail-head-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.detail-close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--silver);
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.detail-esc-hint {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    color: var(--ash);
+}
+
+.detail-close-btn:hover {
+    border-color: var(--white-pure);
+    color: var(--white-pure);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.detail-deck-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.detail-recipient {
+    margin: 0.15rem 0 0;
+    font-size: clamp(1.35rem, 4vw, 1.7rem);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--white-pure);
+    word-break: break-word;
+}
+
+.detail-reels {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #050505;
+    flex-shrink: 0;
+}
+
+.cassette-reel-lg {
+    width: 28px;
+    height: 28px;
+}
+
+.cassette-reel-lg .reel-hub {
+    width: 8px;
+    height: 8px;
+}
+
+.tape-span-lg {
+    width: 34px;
+    height: 2px;
+}
+
+.detail-unlocked-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+}
+
+.detail-message-wrap {
+    padding: 0.2rem 0;
+}
+
+.detail-message-text {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 1.08rem;
+    line-height: 1.85;
+    color: #efefef;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.detail-player {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.1rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.detail-song-top {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.detail-cover-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.detail-song-cover {
+    width: 60px;
+    height: 60px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid var(--line-strong);
+    display: block;
+    transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.detail-dialog.is-playing .detail-song-cover {
+    box-shadow: 0 0 22px rgba(255, 255, 255, 0.22);
+    transform: scale(1.03);
+}
+
+.detail-song-meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.detail-song-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--white-pure);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.detail-song-artist {
+    margin: 0.15rem 0 0;
+    font-size: 0.84rem;
+    color: var(--silver);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.detail-wave-mini {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 12px;
+    margin-top: 0.45rem;
+}
+
+.detail-wave-mini span {
+    width: 2.5px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.25);
+    transition: height 0.25s ease, background 0.25s ease;
+}
+
+.detail-dialog.is-playing .detail-wave-mini span {
+    background: var(--white-pure);
+    animation: miniWaveBounce 0.75s ease-in-out infinite;
+}
+
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(1) { animation-delay: 0s; }
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(2) { animation-delay: 0.12s; }
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(3) { animation-delay: 0.25s; }
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(4) { animation-delay: 0.08s; }
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(5) { animation-delay: 0.32s; }
+.detail-dialog.is-playing .detail-wave-mini span:nth-child(6) { animation-delay: 0.18s; }
+
+.preview-btn-lg {
+    padding: 0.52rem 1rem;
+    font-size: 0.78rem;
+}
+
+.detail-scrubber {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.preview-progress-seekable {
+    height: 5px;
+}
+
+.preview-progress-seekable:hover {
+    height: 7px;
+}
+
+.detail-time-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    color: var(--ash);
+    font-variant-numeric: tabular-nums;
+}
+
+.detail-music-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.detail-platform-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.36rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--silver);
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.detail-platform-btn:hover {
+    border-color: var(--white-pure);
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--white-pure);
+    transform: translateY(-1.5px);
+}
+
+.detail-locked-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1.25rem;
+    border-radius: 12px;
+    border: 1px dashed rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.countdown-row-lg .cd-val {
+    font-size: 1.9rem;
+}
+
+.detail-locked-note {
+    margin: 0.25rem 0 0;
+    font-size: 0.86rem;
+    color: var(--ash);
+}
+
+.detail-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem;
+    color: var(--ash);
+}
+
+.btn-copy-link {
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.7rem;
+    color: var(--silver);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-copy-link:hover {
+    border-color: var(--white-pure);
+    color: var(--white-pure);
+    background: var(--white-soft);
+}
+
+.btn-copy-link.is-copied {
+    border-color: var(--white-pure);
+    background: var(--white-pure);
+    color: #050505;
+}
+
+/* ==========================================================================
+   Panel Collapsible & Animasi Form Kirim Pesan
+   ========================================================================== */
+
+.collapsible-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-top: 0;
+    transition: grid-template-rows 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.28s ease,
+                margin-top 0.34s ease;
+}
+
+.collapsible-panel.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    margin-top: 0.85rem;
+}
+
+.collapsible-inner {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.song-result-item {
+    animation: resultSlideIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--item-index, 0) * 45ms);
+}
+
+.selected-song-box.pop-in {
+    animation: popIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.search-status.is-loading {
+    animation: loadingPulse 1.1s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   Animasi Keyframes
+   ========================================================================== */
+
+@keyframes orbFloatOne {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(50px, 35px, 0) scale(1.08); }
+    100% { transform: translate3d(-35px, 55px, 0) scale(0.95); }
+}
+
+@keyframes orbFloatTwo {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(-60px, -40px, 0) scale(1.1); }
+    100% { transform: translate3d(30px, -60px, 0) scale(0.94); }
+}
+
+@keyframes orbFloatThree {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    100% { transform: translate3d(65px, -35px, 0) scale(1.12); }
+}
+
+@keyframes heroEntrance {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+        filter: blur(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+@keyframes freqLockFlash {
+    0% { text-shadow: 0 0 60px rgba(255, 255, 255, 0.95); }
+    100% { text-shadow: 0 0 36px rgba(255, 255, 255, 0.25); }
+}
+
+@keyframes flashSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
 
 @keyframes signalPulse {
     0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 0.35; transform: scale(0.82); }
 }
 
 @keyframes eqDance {
-    0%, 100% { transform: scaleY(0.3); opacity: 0.45; }
+    0%, 100% { transform: scaleY(0.28); opacity: 0.45; }
     50% { transform: scaleY(1); opacity: 1; }
-}
-
-@keyframes needleDrift {
-    0%, 100% { transform: translateX(-2px); }
-    50% { transform: translateX(2px); }
 }
 
 @keyframes freqBreathe {
     0%, 100% { text-shadow: 0 0 28px rgba(255, 255, 255, 0.22); }
-    50% { text-shadow: 0 0 42px rgba(255, 255, 255, 0.42); }
+    50% { text-shadow: 0 0 46px rgba(255, 255, 255, 0.46); }
 }
 
 @keyframes reelSpin {
@@ -1512,15 +2281,55 @@ select {
     to { transform: rotate(360deg); }
 }
 
-@keyframes cardReveal {
+@keyframes tapeFlow {
+    from { background-position: 200% 0; }
+    to { background-position: 0% 0; }
+}
+
+@keyframes cardPlayingGlow {
+    0%, 100% {
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(255, 255, 255, 0.08);
+    }
+    50% {
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.72), 0 0 34px rgba(255, 255, 255, 0.16);
+    }
+}
+
+@keyframes tickPop {
+    0% { transform: translateY(-3px) scale(1.06); opacity: 0.7; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes miniWaveBounce {
+    0%, 100% { height: 4px; opacity: 0.55; }
+    50% { height: 12px; opacity: 1; }
+}
+
+@keyframes resultSlideIn {
     from {
         opacity: 0;
-        transform: translateY(12px);
+        transform: translateY(10px);
     }
     to {
         opacity: 1;
         transform: translateY(0);
     }
+}
+
+@keyframes popIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes loadingPulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
 }
 
 /* ==========================================================================
@@ -1541,13 +2350,10 @@ select {
         align-items: center;
         justify-content: space-between;
     }
-}
 
-.custom-category-wrap {
-    margin-top: 0.65rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+    .detail-dialog {
+        padding: 1.85rem;
+    }
 }
 
 @media (min-width: 860px) {
@@ -1583,5 +2389,10 @@ select {
     *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
+    }
+
+    .reveal-item {
+        opacity: 1;
+        transform: none;
     }
 }

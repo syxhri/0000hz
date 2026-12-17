@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ app_name }} — {{ app_tagline }}{% endblock %}</title>
-    <meta name="description" content="00.00 Hz — frekuensi untuk yang tak sempat terucap. Kirim pesan anonim ditemani lagu atau kunci sebagai kapsul waktu.">
+    <meta name="description" content="00.00 Hz — arsip pesan anonim dengan lagu pilihan dan opsi jadwal buka.">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050505'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffffff'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23ffffff' stroke-opacity='0.35' stroke-width='1.5'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,12 +13,21 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+    <!-- Lapisan atmosfer monokrom hidup (ambient orbs + grain halus) -->
+    <div class="ambient-stage" aria-hidden="true">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+        <div class="ambient-spotlight" id="ambient-spotlight"></div>
+        <div class="ambient-grain"></div>
+    </div>
+
     <header class="radio-header">
         <div class="container header-inner">
             <a href="{{ url_for('main.index') }}" class="brand-dial" aria-label="Beranda 00.00 Hz">
                 <span class="signal-led" aria-hidden="true"></span>
                 <span class="freq-readout">00.00 <span class="freq-unit">Hz</span></span>
-                <span class="eq-bars" aria-hidden="true">
+                <span class="eq-bars" id="header-eq-bars" aria-hidden="true">
                     <span></span><span></span><span></span><span></span><span></span>
                 </span>
             </a>
@@ -26,17 +35,17 @@
             <nav class="main-nav" aria-label="Navigasi utama">
                 <a href="{{ url_for('main.index') }}"
                    class="nav-link {% if request.endpoint == 'main.index' %}is-active{% endif %}">
-                    Siaran
+                    Beranda
                 </a>
                 <a href="{{ url_for('main.send_message') }}"
                    class="nav-cta {% if request.endpoint == 'main.send_message' %}is-active{% endif %}">
-                    + Kirim Pesan
+                    + Tulis Pesan
                 </a>
             </nav>
         </div>
 
         <div class="dial-ruler" aria-hidden="true">
-            <div class="container dial-ruler-inner mono-text">
+            <div class="container dial-ruler-inner mono-text" id="dial-ruler-track">
                 <span>88.0</span>
                 <span class="tick"></span>
                 <span>92.0</span>
@@ -44,7 +53,7 @@
                 <span>96.0</span>
                 <span class="tick"></span>
                 <span class="dial-lock">
-                    <span class="dial-needle"></span>
+                    <span class="dial-needle" id="dial-needle"></span>
                     00.00 Hz
                 </span>
                 <span class="tick"></span>
@@ -83,11 +92,13 @@
                 <span>WITA (UTC+8)</span>
                 <span aria-hidden="true">/</span>
                 <a href="{{ url_for('admin.dashboard') if session.get('is_admin') else url_for('admin.login') }}" class="footer-link">
-                    Ruang Admin
+                    Admin
                 </a>
             </div>
         </div>
     </footer>
+
+    {% block modals %}{% endblock %}
 
     <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
     {% block extra_scripts %}{% endblock %}

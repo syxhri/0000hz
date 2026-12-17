@@ -38,7 +38,7 @@ def login():
         if verify_admin_password(password, expected):
             session.clear()
             session["is_admin"] = True
-            flash("Selamat datang di ruang kendali siaran.", "success")
+            flash("Berhasil masuk ke panel admin.", "success")
             return redirect(url_for("admin.dashboard"))
 
         flash("Kata sandi admin salah. Silakan coba lagi.", "error")
@@ -98,5 +98,5 @@ def remove_message(message_id: int):
 def logout():
     """Mengakhiri sesi admin."""
     session.clear()
-    flash("Kamu telah keluar dari ruang kendali admin.", "success")
+    flash("Kamu telah keluar dari panel admin.", "success")
     return redirect(url_for("admin.login"))

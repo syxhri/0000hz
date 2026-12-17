@@ -72,8 +72,11 @@
         }
 
         selectedBox.classList.remove("is-hidden");
+        selectedBox.classList.remove("pop-in");
+        void selectedBox.offsetWidth;
+        selectedBox.classList.add("pop-in");
         resultsList.replaceChildren();
-        statusEl.textContent = "Lagu dipilih. Kamu siap memancarkan pesan.";
+        statusEl.textContent = "Lagu dipilih.";
     }
 
     function clearSelectedSong() {
@@ -101,11 +104,12 @@
             return;
         }
 
-        statusEl.textContent = "Menampilkan " + songs.length + " lagu dari iTunes Indonesia:";
+        statusEl.textContent = "Menampilkan " + songs.length + " lagu:";
 
-        songs.forEach(function (song) {
+        songs.forEach(function (song, index) {
             const item = document.createElement("div");
             item.className = "song-result-item";
+            item.style.setProperty("--item-index", String(index));
             item.setAttribute("role", "option");
 
             if (song.artwork) {
@@ -147,9 +151,10 @@
             if (song.previewUrl) {
                 const previewBtn = document.createElement("button");
                 previewBtn.type = "button";
-                previewBtn.className = "preview-btn";
+                previewBtn.className = "preview-btn mono-text";
                 previewBtn.setAttribute("data-preview-url", song.previewUrl);
-                previewBtn.setAttribute("aria-label", "Putar preview " + song.title);
+                previewBtn.setAttribute("data-song-title", song.title);
+                previewBtn.setAttribute("aria-label", "Putar atau jeda preview " + song.title);
 
                 const iconSpan = document.createElement("span");
                 iconSpan.className = "preview-icon";
@@ -183,13 +188,15 @@
         }
         activeAbortController = new AbortController();
 
-        statusEl.textContent = "Mencari lagu di frekuensi iTunes...";
+        statusEl.textContent = "Mencari lagu...";
+        statusEl.classList.add("is-loading");
         try {
             const resp = await fetch("/api/songs/search?q=" + encodeURIComponent(query), {
                 signal: activeAbortController.signal,
                 headers: { Accept: "application/json" },
             });
             const data = await resp.json();
+            statusEl.classList.remove("is-loading");
             if (!resp.ok) {
                 resultsList.replaceChildren();
                 statusEl.textContent = data.error || "Gagal mencari lagu. Coba lagi.";
@@ -198,6 +205,7 @@
             renderSongResults(data.results || []);
         } catch (err) {
             if (err.name === "AbortError") return;
+            statusEl.classList.remove("is-loading");
             resultsList.replaceChildren();
             statusEl.textContent = "Tidak dapat terhubung ke server pencarian lagu.";
         }
@@ -210,6 +218,7 @@
 
             if (q.length < 2) {
                 resultsList.replaceChildren();
+                statusEl.classList.remove("is-loading");
                 statusEl.textContent = q.length === 1 ? "Ketik minimal 2 huruf..." : "";
                 return;
             }
@@ -221,7 +230,7 @@
     }
 
     // =========================================================================
-    // 3. Toggle Kapsul Waktu (WITA)
+    // 3. Toggle Jadwal Buka (WITA)
     // =========================================================================
     const capsuleCheckbox = document.getElementById("enable_capsule");
     const capsuleFields = document.getElementById("capsule-time-fields");
@@ -230,7 +239,7 @@
     function syncCapsuleFields() {
         if (!capsuleCheckbox || !capsuleFields) return;
         const enabled = capsuleCheckbox.checked;
-        capsuleFields.classList.toggle("is-hidden", !enabled);
+        capsuleFields.classList.toggle("is-open", enabled);
         if (unlockAtInput) {
             unlockAtInput.required = enabled;
         }
@@ -252,10 +261,12 @@
         if (!customCategoryWrap || !customCategoryInput) return;
         const checked = document.querySelector('input[name="category"]:checked');
         const isCustom = checked && checked.value === "__custom__";
-        customCategoryWrap.classList.toggle("is-hidden", !isCustom);
+        customCategoryWrap.classList.toggle("is-open", Boolean(isCustom));
         customCategoryInput.required = Boolean(isCustom);
         if (isCustom && shouldFocus) {
-            customCategoryInput.focus();
+            window.setTimeout(function () {
+                customCategoryInput.focus();
+            }, 120);
         }
     }
 

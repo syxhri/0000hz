@@ -108,19 +108,19 @@ def send_message():
         errors.append(f"Nama kategori maksimal {Config.MAX_CATEGORY_LENGTH} karakter.")
 
     if not song_title or not song_artist:
-        errors.append("Pilih satu lagu pengiring terlebih dahulu melalui kolom pencarian.")
+        errors.append("Pilih satu lagu terlebih dahulu melalui kolom pencarian.")
 
     unlock_at_utc = None
     if enable_capsule:
         if not unlock_at_raw:
-            errors.append("Tentukan tanggal dan jam buka kapsul waktu (zona WITA).")
+            errors.append("Tentukan tanggal dan jam buka pesan (zona WITA).")
         else:
             try:
                 unlock_at_utc = parse_wita_datetime_local(unlock_at_raw)
                 if unlock_at_utc <= now_utc_naive():
-                    errors.append("Waktu buka kapsul harus lebih besar dari waktu WITA saat ini.")
+                    errors.append("Waktu buka harus lebih besar dari waktu WITA saat ini.")
             except ValueError:
-                errors.append("Format tanggal dan jam kapsul waktu tidak valid.")
+                errors.append("Format tanggal dan jam tidak valid.")
 
     if errors:
         for msg in errors:
@@ -150,11 +150,11 @@ def send_message():
 
     if unlock_at_utc is not None:
         flash(
-            "Kapsul waktumu telah dikunci di frekuensi 00.00 Hz dan akan terbuka otomatis saat waktunya tiba.",
+            "Pesan terjadwal berhasil disimpan dan akan terbuka otomatis pada waktunya.",
             "success",
         )
     else:
-        flash("Pesanmu telah mengudara di frekuensi 00.00 Hz.", "success")
+        flash("Pesan berhasil dikirim.", "success")
 
     return redirect(url_for("main.index"))
 

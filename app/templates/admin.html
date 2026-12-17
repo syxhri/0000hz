@@ -3,9 +3,9 @@
 {% block title %}Panel Admin — 00.00 Hz{% endblock %}
 
 {% block content %}
-<section class="admin-header">
+<section class="admin-header reveal-item">
     <div>
-        <p class="mono-text intro-kicker">MODERASI SIARAN · 00.00 Hz</p>
+        <p class="mono-text intro-kicker">MODERASI PESAN · 00.00 Hz</p>
         <h1 class="page-title">Panel Admin</h1>
     </div>
 
@@ -15,17 +15,17 @@
     </form>
 </section>
 
-<section class="admin-stats-strip mono-text" aria-label="Ringkasan pesan">
+<section class="admin-stats-strip mono-text reveal-item" aria-label="Ringkasan pesan">
     <div class="stat-inline"><strong>{{ stats.total }}</strong> Total</div>
     <div class="stat-inline"><strong>{{ stats.visible }}</strong> Tayang</div>
     <div class="stat-inline"><strong>{{ stats.hidden }}</strong> Tersembunyi</div>
-    <div class="stat-inline"><strong>{{ stats.locked }}</strong> Kapsul</div>
+    <div class="stat-inline"><strong>{{ stats.locked }}</strong> Terjadwal</div>
 </section>
 
 <section class="admin-list" aria-label="Daftar seluruh pesan">
     {% if messages %}
         {% for msg in messages %}
-            <article class="admin-row {% if msg.is_hidden %}is-hidden-row{% endif %}">
+            <article class="admin-row reveal-item {% if msg.is_hidden %}is-hidden-row{% endif %}">
                 <div class="admin-row-main">
                     <div class="admin-row-meta mono-text">
                         <span>#{{ msg.id }}</span>
@@ -39,7 +39,7 @@
                             <span class="status-pill status-visible">TAYANG</span>
                         {% endif %}
                         {% if msg.is_locked %}
-                            <span class="status-pill status-locked">KAPSUL {{ msg.unlock_at_display }}</span>
+                            <span class="status-pill status-locked">TERJADWAL {{ msg.unlock_at_display }}</span>
                         {% endif %}
                     </div>
 
