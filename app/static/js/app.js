@@ -40,7 +40,7 @@
             audioCtx = new AudioCtx();
             analyser = audioCtx.createAnalyser();
             analyser.fftSize = 256;
-            analyser.smoothingTimeConstant = 0.78;
+            analyser.smoothingTimeConstant = 0.88;
             mediaSource = audioCtx.createMediaElementSource(audio);
             mediaSource.connect(analyser);
             analyser.connect(audioCtx.destination);
@@ -667,21 +667,27 @@
     }
 
     // =========================================================================
-    // 4. Kanvas Osiloskop & Equalizer Reaktif Beat Audio Real-Time
+    // 4. Kanvas Gelombang Soft & Fluid (Bezier Silk Ribbons + Beat Sync)
     // =========================================================================
     const canvas = document.getElementById("hz-canvas");
     let rollingBass = 0.12;
     let beatPulse = 0;
+    let smoothBass = 0;
+    let smoothMid = 0;
+    let smoothOverall = 0;
 
     function readLiveAudioMetrics() {
         if (audioState !== "playing" || !webAudioReady || !analyser || !freqData || !timeData) {
-            beatPulse *= 0.85;
+            beatPulse *= 0.91;
+            smoothBass *= 0.9;
+            smoothMid *= 0.9;
+            smoothOverall *= 0.9;
             return {
                 hasSignal: false,
-                bass: 0,
-                mid: 0,
+                bass: smoothBass,
+                mid: smoothMid,
                 high: 0,
-                overall: 0,
+                overall: smoothOverall,
                 beat: beatPulse,
             };
         }
@@ -691,35 +697,40 @@
 
         let bassSum = 0;
         for (let i = 1; i <= 7; i++) bassSum += freqData[i];
-        const bass = bassSum / (7 * 255);
+        const rawBass = bassSum / (7 * 255);
 
         let midSum = 0;
         for (let i = 8; i <= 28; i++) midSum += freqData[i];
-        const mid = midSum / (21 * 255);
+        const rawMid = midSum / (21 * 255);
 
         let highSum = 0;
         for (let i = 29; i <= 64; i++) highSum += freqData[i];
-        const high = highSum / (36 * 255);
+        const rawHigh = highSum / (36 * 255);
 
-        const overall = bass * 0.5 + mid * 0.35 + high * 0.15;
+        const rawOverall = rawBass * 0.52 + rawMid * 0.33 + rawHigh * 0.15;
 
-        // Deteksi kick / beat bass dibandingkan rata-rata berjalan
-        rollingBass = rollingBass * 0.91 + bass * 0.09;
-        if (bass > rollingBass * 1.15 && bass > 0.14) {
-            const kick = Math.min(1, (bass - rollingBass) * 3.8 + bass * 0.35);
-            beatPulse = Math.max(beatPulse, kick);
+        // Smoothing eksponensial agar pergerakan gelombang lembut dan organik
+        smoothBass += (rawBass - smoothBass) * 0.14;
+        smoothMid += (rawMid - smoothMid) * 0.14;
+        smoothOverall += (rawOverall - smoothOverall) * 0.12;
+
+        // Deteksi beat bass lembut dibandingkan rata-rata berjalan
+        rollingBass = rollingBass * 0.93 + rawBass * 0.07;
+        if (rawBass > rollingBass * 1.14 && rawBass > 0.13) {
+            const kick = Math.min(1, (rawBass - rollingBass) * 3.0 + rawBass * 0.28);
+            beatPulse += (Math.max(beatPulse, kick) - beatPulse) * 0.42;
         } else {
-            beatPulse *= 0.86;
+            beatPulse *= 0.91;
         }
 
-        const hasSignal = overall > 0.008;
+        const hasSignal = rawOverall > 0.008 || smoothOverall > 0.01;
 
-        // Gerakkan header EQ & modal EQ mengikuti frekuensi audio asli
+        // Gerakkan header EQ & modal EQ secara halus mengikuti frekuensi audio asli
         if (hasSignal) {
             const headerBins = [2, 5, 11, 20, 34];
             headerEqSpans.forEach(function (span, idx) {
                 const v = (freqData[headerBins[idx]] || 0) / 255;
-                const scale = Math.max(0.24, Math.min(1.2, 0.24 + v * 1.05));
+                const scale = Math.max(0.24, Math.min(1.15, 0.24 + v * 0.95));
                 span.style.transform = "scaleY(" + scale.toFixed(2) + ")";
                 span.style.opacity = (0.45 + v * 0.55).toFixed(2);
             });
@@ -728,7 +739,7 @@
                 const modalBins = [2, 4, 8, 14, 24, 38];
                 modalEqSpans.forEach(function (span, idx) {
                     const v = (freqData[modalBins[idx]] || 0) / 255;
-                    const px = Math.max(3, Math.round(3 + v * 11));
+                    const px = Math.max(3, Math.round(3 + v * 10));
                     span.style.height = px + "px";
                     span.style.opacity = (0.4 + v * 0.6).toFixed(2);
                 });
@@ -736,16 +747,16 @@
 
             document.documentElement.style.setProperty(
                 "--beat-energy",
-                Math.min(1, overall * 0.8 + beatPulse * 0.5).toFixed(3)
+                Math.min(1, smoothOverall * 0.78 + beatPulse * 0.45).toFixed(3)
             );
         }
 
         return {
             hasSignal: hasSignal,
-            bass: bass,
-            mid: mid,
-            high: high,
-            overall: overall,
+            bass: smoothBass,
+            mid: smoothMid,
+            high: rawHigh,
+            overall: smoothOverall,
             beat: beatPulse,
         };
     }
@@ -753,11 +764,17 @@
     if (canvas && canvas.getContext) {
         const ctx = canvas.getContext("2d");
         let phase = 0;
-        let currentAmp = 0.85;
-        let currentSpeed = 0.025;
+        let currentAmp = 0.75;
+        let currentSpeed = 0.018;
         let pointerX = 0.5;
+        let smoothPointerX = 0.5;
         let pointerActive = false;
         let pointerEnergy = 0;
+
+        // Buffer smoothing untuk bar spektrum & titik kurva Bezier
+        const CURVE_POINTS = 28;
+        const smoothedOffsets = new Float32Array(CURVE_POINTS);
+        let smoothedBars = [];
 
         function resizeCanvas() {
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -777,128 +794,144 @@
             pointerActive = false;
         });
 
-        function drawSpectrumTicks(w, h, energy, metrics) {
-            const bars = Math.max(32, Math.floor(w / 14));
+        function drawSoftBackdropBars(w, h, energy, metrics) {
+            const bars = Math.max(28, Math.floor(w / 18));
+            if (smoothedBars.length !== bars) {
+                smoothedBars = new Array(bars).fill(2);
+            }
             const mid = h / 2;
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineWidth = 2;
 
             for (let i = 0; i < bars; i++) {
                 const t = (i + 0.5) / bars;
-                const env = Math.sin(t * Math.PI);
-                let barH;
+                const env = Math.pow(Math.sin(t * Math.PI), 1.45);
+                let targetH;
                 let alpha;
 
                 if (metrics.hasSignal && freqData) {
-                    // Petakan posisi simetris dari tengah ke tepi (bass di tengah, treble di tepi)
                     const symDist = Math.abs(t - 0.5) * 2;
                     const binIndex = Math.min(
                         freqData.length - 1,
-                        Math.max(1, Math.floor(Math.pow(symDist, 1.35) * 48) + 1)
+                        Math.max(1, Math.floor(Math.pow(symDist, 1.4) * 42) + 1)
                     );
                     const val = freqData[binIndex] / 255;
-                    barH = Math.max(2, val * h * (0.76 + metrics.beat * 0.22) * (0.35 + 0.65 * env));
-                    alpha = 0.12 + val * 0.48 + metrics.beat * 0.14;
+                    targetH = Math.max(2, val * h * (0.58 + metrics.beat * 0.22) * env);
+                    alpha = 0.05 + val * 0.24 + metrics.beat * 0.08;
                 } else {
-                    const wave = Math.abs(
-                        Math.sin(t * 14 + phase * 1.4) * Math.cos(t * 7 - phase * 0.9)
+                    const gentle = Math.abs(
+                        Math.sin(t * 9 + phase * 0.85) * Math.cos(t * 4.5 - phase * 0.55)
                     );
-                    barH = Math.max(2, wave * h * 0.42 * energy * env);
-                    alpha = 0.06 + energy * 0.08;
+                    targetH = Math.max(2, gentle * h * 0.26 * energy * env);
+                    alpha = 0.035 + energy * 0.04;
                 }
 
+                smoothedBars[i] += (targetH - smoothedBars[i]) * 0.16;
+                const barH = smoothedBars[i];
                 const x = t * w;
-                ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.85, alpha).toFixed(3) + ")";
-                ctx.fillRect(x - 1, mid - barH / 2, 2, barH);
-            }
-        }
 
-        function drawLiveTimeWaveform(w, h, metrics) {
-            if (!timeData) return;
-            const mid = h / 2;
-            const len = timeData.length;
-            const nodes = [];
-
-            ctx.beginPath();
-            for (let i = 0; i < len; i++) {
-                const t = i / (len - 1);
-                const x = t * w;
-                const env = Math.sin(t * Math.PI);
-                const sample = (timeData[i] - 128) / 128; // -1..1
-
-                const distToPointer = Math.abs(t - pointerX);
-                const pointerBoost =
-                    pointerEnergy > 0.01
-                        ? Math.exp(-Math.pow(distToPointer * 7.5, 2)) * pointerEnergy * 0.65
-                        : 0;
-
-                const gain = (1.15 + metrics.beat * 0.7 + pointerBoost) * env;
-                const y = mid + sample * (h * 0.46) * gain;
-
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-
-                if (i > 0 && i < len - 1 && i % Math.floor(len / 8) === 0) {
-                    nodes.push({ x: x, y: y, env: env });
-                }
-            }
-
-            ctx.strokeStyle = "rgba(255, 255, 255, " + (0.78 + metrics.beat * 0.22).toFixed(2) + ")";
-            ctx.lineWidth = 1.6 + metrics.beat * 1.1;
-            ctx.stroke();
-
-            const dotRadius = 2.0 + metrics.beat * 2.6;
-            nodes.forEach(function (pt) {
                 ctx.beginPath();
-                ctx.arc(pt.x, pt.y, dotRadius, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(255, 255, 255, " + (0.5 + 0.5 * pt.env).toFixed(2) + ")";
-                ctx.fill();
-            });
+                ctx.moveTo(x, mid - barH / 2);
+                ctx.lineTo(x, mid + barH / 2);
+                ctx.strokeStyle = "rgba(255, 255, 255, " + Math.min(0.45, alpha).toFixed(3) + ")";
+                ctx.stroke();
+            }
+            ctx.restore();
         }
 
-        function drawWave(w, h, ampScale, freq, speedOffset, alpha, lineWidth, withNodes, beatBoost) {
+        function traceSmoothSpline(pts) {
             ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length - 1; i++) {
+                const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+                const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+                ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+            }
+            const last = pts[pts.length - 1];
+            ctx.lineTo(last.x, last.y);
+        }
+
+        function buildSilkPoints(w, h, ampScale, freq, speedOffset, phaseShift, audioWeight, metrics) {
             const mid = h / 2;
-            const steps = Math.max(100, Math.floor(w / 3.5));
-            const nodes = [];
+            const pts = [];
 
-            for (let i = 0; i <= steps; i++) {
-                const t = i / steps;
+            for (let i = 0; i < CURVE_POINTS; i++) {
+                const t = i / (CURVE_POINTS - 1);
                 const x = t * w;
-                const envelope = Math.sin(t * Math.PI);
+                // Envelope lembut agar kedua ujung menyatu halus ke sumbu tengah
+                const env = Math.pow(Math.sin(t * Math.PI), 1.55);
 
-                const distToPointer = Math.abs(t - pointerX);
+                const distToPointer = Math.abs(t - smoothPointerX);
                 const pointerBoost =
-                    pointerEnergy > 0.01
-                        ? Math.exp(-Math.pow(distToPointer * 7.5, 2)) * pointerEnergy * 0.85
+                    pointerEnergy > 0.005
+                        ? Math.exp(-Math.pow(distToPointer * 5.2, 2)) * pointerEnergy * 0.55
                         : 0;
 
-                const localAmp = ampScale * (1 + pointerBoost + (beatBoost || 0));
-                const y =
-                    mid +
-                    Math.sin(t * Math.PI * freq + phase * speedOffset) *
-                        (h * 0.27 * localAmp * envelope) +
-                    Math.sin(t * Math.PI * (freq * 1.85) - phase * (speedOffset * 1.35)) *
-                        (h * 0.08 * localAmp * envelope);
+                // Gelombang organik dasar (2 harmonik rendah yang mengalir pelan)
+                const organic =
+                    Math.sin(t * Math.PI * freq + phase * speedOffset + phaseShift) * 0.72 +
+                    Math.sin(t * Math.PI * (freq * 1.65) - phase * (speedOffset * 0.85) + phaseShift) * 0.28;
 
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+                // Modulasi halus dari spektrum frekuensi & beat audio asli
+                let audioLift = 0;
+                if (metrics.hasSignal && freqData && audioWeight > 0) {
+                    const symDist = Math.abs(t - 0.5) * 2;
+                    const bin = Math.min(
+                        freqData.length - 1,
+                        Math.max(1, Math.floor(symDist * 28) + 1)
+                    );
+                    const binEnergy = freqData[bin] / 255;
+                    audioLift = (binEnergy * 0.65 + metrics.beat * 0.45) * audioWeight;
+                }
 
-                if (withNodes && i > 0 && i < steps && i % Math.floor(steps / 7) === 0) {
-                    nodes.push({ x: x, y: y, env: envelope });
+                const targetYOffset =
+                    organic * (h * 0.28 * (ampScale + audioLift) * (1 + pointerBoost) * env);
+
+                if (audioWeight === 1) {
+                    // Smoothing temporal ekstra lembut pada gelombang utama
+                    smoothedOffsets[i] += (targetYOffset - smoothedOffsets[i]) * 0.18;
+                    pts.push({ x: x, y: mid + smoothedOffsets[i] });
+                } else {
+                    pts.push({ x: x, y: mid + targetYOffset });
                 }
             }
 
-            ctx.strokeStyle = "rgba(255, 255, 255, " + alpha + ")";
-            ctx.lineWidth = lineWidth;
-            ctx.stroke();
+            return pts;
+        }
 
-            if (withNodes) {
-                nodes.forEach(function (pt) {
-                    ctx.beginPath();
-                    ctx.arc(pt.x, pt.y, 2.2 + (beatBoost || 0) * 2.2, 0, Math.PI * 2);
-                    ctx.fillStyle = "rgba(255, 255, 255, " + (0.45 + 0.45 * pt.env).toFixed(2) + ")";
-                    ctx.fill();
-                });
+        function drawSilkRibbon(pts, w, h, alpha, lineWidth, withGlow, fillAlpha) {
+            const mid = h / 2;
+
+            // Isi aura tipis lembut di sekitar gelombang utama
+            if (fillAlpha > 0) {
+                traceSmoothSpline(pts);
+                ctx.lineTo(w, mid);
+                ctx.lineTo(0, mid);
+                ctx.closePath();
+
+                const grad = ctx.createLinearGradient(0, mid - h * 0.4, 0, mid + h * 0.4);
+                grad.addColorStop(0, "rgba(255, 255, 255, " + fillAlpha.toFixed(3) + ")");
+                grad.addColorStop(0.5, "rgba(255, 255, 255, " + (fillAlpha * 0.2).toFixed(3) + ")");
+                grad.addColorStop(1, "rgba(255, 255, 255, " + fillAlpha.toFixed(3) + ")");
+                ctx.fillStyle = grad;
+                ctx.fill();
             }
+
+            ctx.save();
+            traceSmoothSpline(pts);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = "rgba(255, 255, 255, " + alpha.toFixed(3) + ")";
+            ctx.lineWidth = lineWidth;
+
+            if (withGlow) {
+                ctx.shadowColor = "rgba(255, 255, 255, 0.35)";
+                ctx.shadowBlur = 12;
+            }
+
+            ctx.stroke();
+            ctx.restore();
         }
 
         function renderFrame() {
@@ -910,45 +943,60 @@
 
             const metrics = readLiveAudioMetrics();
 
-            // Garis sumbu tengah tipis (sedikit lebih terang saat beat)
+            // Garis sumbu tengah sangat halus dengan pudar di kedua ujung
+            const axisGrad = ctx.createLinearGradient(0, 0, w, 0);
+            const axisAlpha = 0.06 + metrics.beat * 0.08;
+            axisGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+            axisGrad.addColorStop(0.2, "rgba(255, 255, 255, " + axisAlpha.toFixed(3) + ")");
+            axisGrad.addColorStop(0.8, "rgba(255, 255, 255, " + axisAlpha.toFixed(3) + ")");
+            axisGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
             ctx.beginPath();
             ctx.moveTo(0, h / 2);
             ctx.lineTo(w, h / 2);
-            ctx.strokeStyle = "rgba(255, 255, 255, " + (0.08 + metrics.beat * 0.14).toFixed(3) + ")";
+            ctx.strokeStyle = axisGrad;
             ctx.lineWidth = 1;
             ctx.stroke();
 
             const targetAmp =
                 audioState === "playing"
                     ? metrics.hasSignal
-                        ? 0.9 + metrics.overall * 1.9 + metrics.beat * 0.75
-                        : 1.45
+                        ? 0.72 + metrics.overall * 1.15 + metrics.beat * 0.45
+                        : 1.1
                     : audioState === "paused"
-                    ? 0.4
-                    : 0.9;
+                    ? 0.32
+                    : 0.72;
             const targetSpeed =
                 audioState === "playing"
-                    ? 0.045 + metrics.overall * 0.09 + metrics.beat * 0.06
+                    ? 0.026 + metrics.overall * 0.042 + metrics.beat * 0.024
                     : audioState === "paused"
-                    ? 0.008
-                    : 0.028;
+                    ? 0.005
+                    : 0.017;
 
-            currentAmp += (targetAmp - currentAmp) * 0.14;
-            currentSpeed += (targetSpeed - currentSpeed) * 0.12;
-            pointerEnergy += ((pointerActive ? 1 : 0) - pointerEnergy) * 0.09;
+            currentAmp += (targetAmp - currentAmp) * 0.08;
+            currentSpeed += (targetSpeed - currentSpeed) * 0.07;
+            pointerEnergy += ((pointerActive ? 1 : 0) - pointerEnergy) * 0.07;
+            smoothPointerX += (pointerX - smoothPointerX) * 0.1;
 
-            drawSpectrumTicks(w, h, currentAmp, metrics);
+            drawSoftBackdropBars(w, h, currentAmp, metrics);
 
-            if (metrics.hasSignal) {
-                // Gelombang harmonik latar mengikuti bass & mid, + waveform real-time dari audio
-                drawWave(w, h, currentAmp * 0.48, 4.2, 0.7, 0.18, 1, false, metrics.bass * 0.4);
-                drawWave(w, h, currentAmp * 0.72, 6.4, -1.1, 0.3, 1.15, false, metrics.mid * 0.4);
-                drawLiveTimeWaveform(w, h, metrics);
-            } else {
-                drawWave(w, h, currentAmp * 0.5, 4.0, 0.65, 0.16, 1, false, 0);
-                drawWave(w, h, currentAmp * 0.82, 6.2, -1.05, 0.34, 1.25, false, 0);
-                drawWave(w, h, currentAmp * 1.0, 8.6, 1.4, 0.9, 1.65, true, 0);
-            }
+            // 4 lapisan gelombang sutra (silk ribbons) yang lembut & saling melengkapi
+            const ribbonBack = buildSilkPoints(w, h, currentAmp * 0.58, 2.4, 0.65, 0.8, 0.35, metrics);
+            const ribbonMid = buildSilkPoints(w, h, currentAmp * 0.82, 3.2, -0.9, 1.9, 0.65, metrics);
+            const ribbonEcho = buildSilkPoints(w, h, currentAmp * 0.92, 4.0, 1.05, 0.35, 0.5, metrics);
+            const ribbonMain = buildSilkPoints(w, h, currentAmp * 1.0, 3.6, 1.25, 0, 1.0, metrics);
+
+            drawSilkRibbon(ribbonBack, w, h, 0.13, 1.1, false, 0);
+            drawSilkRibbon(ribbonMid, w, h, 0.26, 1.35, false, 0.045 + metrics.beat * 0.04);
+            drawSilkRibbon(ribbonEcho, w, h, 0.42, 1.4, false, 0);
+            drawSilkRibbon(
+                ribbonMain,
+                w,
+                h,
+                0.86 + metrics.beat * 0.14,
+                1.8 + metrics.beat * 0.5,
+                true,
+                0.065 + metrics.beat * 0.06
+            );
 
             if (!reduceMotion) {
                 phase += currentSpeed;
@@ -960,7 +1008,6 @@
         window.addEventListener("resize", resizeCanvas);
         renderFrame();
     } else if (!reduceMotion) {
-        // Pada halaman tanpa kanvas utama (mis. /kirim), tetap update header EQ saat audio diputar
         function eqLoop() {
             if (audioState === "playing") {
                 readLiveAudioMetrics();
