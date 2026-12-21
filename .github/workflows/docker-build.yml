@@ -1,35 +1,34 @@
 name: Build and Push 0000Hz
 
-on:
-push:
-branches:
-- main
-
-workflow_dispatch:
+"on":
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout Repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-  - name: Setup Docker Buildx
-    uses: docker/setup-buildx-action@v3
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-  - name: Login to Docker Hub
-    uses: docker/login-action@v3
-    with:
-      username: ${{ secrets.DOCKERHUB_USERNAME }}
-      password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  - name: Build and Push Docker Image
-    uses: docker/build-push-action@v6
-    with:
-      context: .
-      file: ./Dockerfile
-      push: true
-      tags: |
-        syxhri/0000hz:latest
-        syxhri/0000hz:${{ github.sha }}
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            syxhri/0000hz:latest
+            syxhri/0000hz:${{ github.sha }}
