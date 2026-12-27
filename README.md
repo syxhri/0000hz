@@ -29,7 +29,7 @@
 
 - **Backend**: Python 3.12, Flask, Jinja2, Gunicorn
 - **Frontend**: HTML5, Vanilla CSS, Vanilla JavaScript
-- **Database**: MariaDB 11.4 (image resmi Docker) dengan volume persisten
+- **Database**: MariaDB (dibundling langsung di dalam image Docker) dengan volume persisten `/var/lib/mysql`, serta tetap mendukung MariaDB eksternal via `DB_HOST`
 - **Keamanan**:
   - Query SQL berparameter (`PyMySQL`) untuk mencegah SQL Injection
   - Autoescaping Jinja2 + validasi skema URL (`http`/`https`) + manipulasi DOM aman (`textContent`) untuk mencegah XSS
@@ -39,22 +39,39 @@
 
 ---
 
+## Cara Menjalankan Langsung dengan Docker (Bundled DB)
+
+MariaDB sudah dibundling langsung di dalam image Docker sehingga tidak perlu instalasi atau setup database manual.
+
+```bash
+docker run -d \
+  --name 0000hz \
+  -p 8080:8000 \
+  -v 0000hz_data:/var/lib/mysql \
+  -e ADMIN_PASSWORD=password-admin-anda \
+  syxhri/0000hz:latest
+```
+
+- Saat pertama kali dijalankan, container otomatis menginisialisasi MariaDB, membuat database dan user (`DB_PASSWORD` dan `SECRET_KEY` dibuat acak dan disimpan di volume jika tidak diatur), membuat tabel, serta mengisi 5 data contoh **sekali saja tanpa duplikat**.
+- Jika ingin memakai database MariaDB eksternal, cukup tambahkan `-e DB_HOST=<host-db> -e DB_USER=<user> -e DB_PASSWORD=<pass>`.
+
+---
+
 ## Cara Menjalankan (Build Lokal)
 
 Pastikan **Docker** dan **Docker Compose** sudah terpasang.
 
-1. **Salin file konfigurasi lingkungan:**
+1. **(Opsional) Salin file konfigurasi lingkungan:**
    ```bash
    cp .env.example .env
    ```
-   Buka file `.env`, lalu ubah `SECRET_KEY`, `ADMIN_PASSWORD`, `DB_PASSWORD`, dan `DB_ROOT_PASSWORD` dengan nilai rahasia milikmu.
+   Buka file `.env`, lalu ubah `SECRET_KEY` dan `ADMIN_PASSWORD` dengan nilai rahasia milikmu. `DB_PASSWORD` boleh dikosongkan pada mode bundled (akan dibuat otomatis di volume).
 
-2. **Bangun dan jalankan container (`web` dan `db`):**
+2. **Bangun dan jalankan container:**
    ```bash
    docker compose up -d --build
    ```
-   - Service `db` memiliki *healthcheck* (`mariadb-admin ping`).
-   - Service `web` otomatis menunggu sampai database sehat, lalu membuat tabel dan mengisi 5 data contoh (4 pesan terbuka + 1 kapsul waktu terkunci) **sekali saja tanpa duplikat**.
+   Container akan otomatis menyalakan MariaDB internal, membuat tabel, mengisi 5 data contoh (4 pesan terbuka + 1 kapsul waktu terkunci) **sekali saja tanpa duplikat**, lalu menjalankan Gunicorn.
 
 3. **Akses aplikasi di browser:**
    - Beranda: `http://localhost:8080`
@@ -71,26 +88,14 @@ Pastikan **Docker** dan **Docker Compose** sudah terpasang.
 
 ## Cara Menjalankan dari Docker Hub (Tanpa Source Code)
 
-Jika kamu hanya ingin menjalankan aplikasi di komputer/server lain tanpa meng-clone seluruh source code, cukup siapkan dua file saja: `docker-compose.hub.yml` dan `.env`.
+Jika kamu hanya ingin menjalankan aplikasi di komputer/server lain menggunakan Compose tanpa meng-clone seluruh source code, cukup siapkan `docker-compose.hub.yml` (dan opsional `.env`):
 
-1. Buat file `.env` (bisa menyalin dari `.env.example`) dan pastikan `DOCKERHUB_USERNAME` diisi dengan username Docker Hub yang sudah mem-push image `0000hz`:
-   ```env
-   DOCKERHUB_USERNAME=username-dockerhub-anda
-   IMAGE_TAG=latest
-   SECRET_KEY=kunci-rahasia-acak-panjang
-   ADMIN_PASSWORD=password-admin-anda
-   DB_NAME=zero_hz
-   DB_USER=zero_hz_user
-   DB_PASSWORD=password-db-anda
-   DB_ROOT_PASSWORD=password-root-db-anda
-   ```
-
+1. (Opsional) Buat file `.env` untuk mengatur `ADMIN_PASSWORD`, `SECRET_KEY`, atau `DOCKERHUB_USERNAME`.
 2. Jalankan:
    ```bash
    docker compose -f docker-compose.hub.yml pull
    docker compose -f docker-compose.hub.yml up -d
    ```
-
 3. Buka `http://localhost:8080`.
 
 ---
